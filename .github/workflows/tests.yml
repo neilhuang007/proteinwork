@@ -25,6 +25,7 @@ jobs:
           python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -p "test_audit.py"
           python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -p "test_evidence.py"
           python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -p "test_comparison.py"
+          python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -p "test_evaluation.py"
           proteinwork verify "$GITHUB_WORKSPACE/output/research/cm_exact_direct_final"
 
   research:

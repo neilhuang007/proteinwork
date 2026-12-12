@@ -21,6 +21,20 @@ def main():
     command.add_argument("--output", type=Path, required=True)
     validate = commands.add_parser("validate", help="Validate a complete request before sampling")
     validate.add_argument("--request", type=Path, required=True)
+    evaluate = commands.add_parser("evaluate", help="Compare saved test predictions with a baseline")
+    evaluate.add_argument("table", type=Path, help="CSV or CSV.gz with train and test rows")
+    evaluate.add_argument("--task", required=True, choices=("binary", "regression"))
+    evaluate.add_argument("--output", required=True, type=Path, help="New folder for an HTML and JSON report")
+    evaluate.add_argument("--title", default="Prediction study")
+    evaluate.add_argument("--observed", default="value")
+    evaluate.add_argument("--predicted", default="prediction")
+    evaluate.add_argument("--baseline", help="Optional comparison prediction column, default is training mean")
+    evaluate.add_argument("--cluster", default="group", help="Unit to resample, disjoint across splits")
+    evaluate.add_argument("--cohort", help="Optional column for reporting test subsets")
+    evaluate.add_argument("--identifier", default="id")
+    evaluate.add_argument("--split", default="split")
+    evaluate.add_argument("--draws", type=int, default=4000)
+    evaluate.add_argument("--seed", type=int, default=42)
     audit = commands.add_parser("audit", help="Check existing FASTA or CSV collections for exact overlap")
     audit.add_argument("datasets", metavar="INPUT", nargs="+", help="NAME=PATH entries or one CSV with --group-by")
     audit.add_argument("--group-by", help="Compare groups within one CSV file")
@@ -42,6 +56,17 @@ def main():
     comparison.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
+        if args.command == "evaluate":
+            from .evaluation import Columns, evaluate_predictions
+            from .evaluation_report import write_report
+            fields = Columns(observed=args.observed, predicted=args.predicted, baseline=args.baseline,
+                             cluster=args.cluster, cohort=args.cohort, identifier=args.identifier, split=args.split)
+            study = evaluate_predictions(args.table, columns=fields, task=args.task, title=args.title,
+                                         draws=args.draws, seed=args.seed)
+            page = write_report([study], args.output)
+            print(json.dumps({"report": str(page), "metric": study["metric"], **study["overall"]},
+                             indent=2, allow_nan=False))
+            return 0
         if args.command == "audit":
             from .audit import audit_datasets, audit_splits
             if args.group_by is not None:

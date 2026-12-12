@@ -1,6 +1,6 @@
 # Proteinwork
 
-Audit protein datasets for exact overlap, inspect saved sampler traces and check whether timing measurements qualify for comparison. The audit library works across protein families. The numerical sampling benchmark uses chorismate mutase.
+Compare saved model predictions across protein families, assays and studies. Audit collections for overlap and verify sampler evidence. The audit library works across protein families. The numerical sampling benchmark uses chorismate mutase.
 
 ## Quick start
 
@@ -8,9 +8,12 @@ Install from this checkout with Python 3.13 or newer. The example uses archived 
 
 ```shell
 python -m pip install .
+proteinwork evaluate examples/evaluation/results.csv --task regression --cohort family --baseline previous --output review
 proteinwork verify output/research/cm_exact_direct_final
 proteinwork audit trace=output/research/cm_exact_direct_final/trace.csv.gz export=output/research/cm_exact_direct_final/candidates.fasta
 ```
+
+Open `review/report.html` to see which example family benefits from the new model. The [prediction review guide](docs/prediction_review.md) explains how to compare your own predictions, resample whole groups and interpret uncertainty. The example table is synthetic.
 
 The example trace contains 2,048 observations and three distinct sequences. The two exported sequences account for 2,046 of those observations. Use the trace for frequency estimates and the export for a list of distinct records.
 

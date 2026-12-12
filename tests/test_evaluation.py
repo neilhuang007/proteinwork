@@ -1,0 +1,113 @@
+"""Prediction comparisons operate on outcomes already collected."""
+
+from contextlib import redirect_stderr, redirect_stdout
+import gzip
+from io import StringIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+from proteinwork.__main__ import main
+from proteinwork.evaluation import Columns, evaluate_predictions
+from proteinwork.evaluation_report import render_report, write_report
+from proteinwork.validation import digest
+
+
+HEADER = "id,split,group,cohort,value,prediction,prior\n"
+TRAIN = "a,train,a,,1,,\nb,train,b,,0,,\n"
+TEST = "c,test,c,old,1,0.9,0.6\nd,test,c,old,0,0.1,0.2\ne,test,e,new,1,0.0,0.9\n"
+
+
+class PredictionReviewTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.path = self.root / "scores.csv"
+        self.path.write_text(HEADER + TRAIN + TEST, encoding="utf-8")
+
+    def evaluate(self, task="binary", **kwargs):
+        return evaluate_predictions(self.path, task=task, **kwargs)
+
+    def test_training_only_baseline_and_brier_score(self):
+        result = self.evaluate(columns=Columns(cohort="cohort"))
+        self.assertEqual(result["training_mean"], 0.5)
+        self.assertEqual(result["file_sha256"], digest(self.path))
+        overall = result["overall"]
+        self.assertEqual(overall["clusters"], 2)
+        self.assertEqual(overall["largest_cluster"], 2)
+        self.assertAlmostEqual(overall["model_loss"], 0.34)
+        self.assertAlmostEqual(overall["gain"], -0.09)
+        self.assertAlmostEqual(overall["equal_cluster_gain"], -0.255)
+        np.testing.assert_allclose(overall["interval_95"], [-0.75, 0.24])
+        self.assertEqual(overall["direction"], "uncertain")
+        self.assertEqual([r["name"] for r in result["cohorts"]], ["new", "old"])
+        self.assertIsNone(result["cohorts"][0]["interval_95"])
+
+    def test_named_baseline_and_rmse(self):
+        result = self.evaluate("regression", columns=Columns(baseline="prior"))
+        self.assertAlmostEqual(result["overall"]["model_loss"], np.sqrt(0.34))
+        self.assertAlmostEqual(result["overall"]["baseline_loss"], np.sqrt(0.07))
+        self.assertEqual(result["metric"], "RMSE")
+
+    def test_bootstrap_matches_literal_cluster_sampling(self):
+        result = self.evaluate("regression", draws=251, seed=71)["overall"]
+        # Each c draw contributes BOTH records. One e draw contributes one.
+        indices = np.random.default_rng(71).integers(2, size=(251, 2))
+        values = []
+        for draw in indices:
+            losses = [loss for group in draw for loss in ([0.01, 0.01] if group == 0 else [1.0])]
+            values.append(0.5 - np.sqrt(np.mean(losses)))
+        np.testing.assert_allclose(result["interval_95"], np.quantile(values, [0.025, 0.975]))
+
+    def test_compression_and_reordering_leave_estimates_unchanged(self):
+        expected = self.evaluate()["overall"]
+        path = self.root / "scores.csv.gz"
+        with gzip.open(path, "wt", encoding="utf-8-sig") as stream:
+            stream.write(HEADER + "".join(reversed((TRAIN + TEST).splitlines(True))))
+        self.assertEqual(evaluate_predictions(path, task="binary")["overall"], expected)
+
+    def test_invalid_inputs_cannot_silently_improve_the_test_set(self):
+        for bad in ("c,test,a,old,1,.9,.4", "a,test,c,new,1,.8,.4",
+                    "c,validation,c,new,1,.5,.5", "c,test,g,,1,.1,.2",
+                    "c,test,g,new,,,", "c,test,g,new,1,1.1,.2",
+                    "c,test,g,new,1,.1,1e999", "c,test,g,new,0.2,.1,.2",
+                    "c,test,g,new,0,nan,.2", "c,test,g,old,1,.1", ""):
+            self.path.write_text(HEADER + TRAIN + bad, encoding="utf-8")
+            with self.subTest(row=bad), self.assertRaises(ValueError):
+                self.evaluate(columns=Columns(cohort="cohort", baseline="prior"))
+
+    def test_no_prediction_alias_or_bad_control(self):
+        for params in ({"columns": Columns(predicted="value")}, {"columns": Columns(cluster="missing")},
+                       {"draws": 0}, {"seed": -1}, {"task": "auto"}):
+            with self.subTest(params=params), self.assertRaises(ValueError):
+                self.evaluate(**params)
+
+    def test_html_escapes_labels_and_preserves_previous_results(self):
+        result = self.evaluate(title="<b>Private</b>", columns=Columns(cohort="cohort"))
+        result["cohorts"][0]["name"] = "<script>alert(1)</script>"
+        html = render_report([result])
+        self.assertIn("&lt;b&gt;Private&lt;/b&gt;", html)
+        self.assertNotIn("<script>", html)
+        self.assertNotIn(str(self.path), html)
+        self.assertNotIn("http", html)
+        output = self.root / "report"
+        path = write_report([result], output)
+        self.assertEqual(path.read_text(encoding="utf-8"), html)
+        with self.assertRaises(ValueError):
+            write_report([result], output)
+
+    def test_cli_generates_both_reports(self):
+        output = self.root / "review"
+        command = ["proteinwork", "evaluate", str(self.path), "--task", "binary",
+                   "--cohort", "cohort", "--output", str(output)]
+        with patch("sys.argv", command), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            self.assertEqual(main(), 0)
+            self.assertEqual(main(), 2)
+        study = json.loads((output / "report.json").read_bytes())["studies"][0]
+        self.assertEqual(study, self.evaluate(columns=Columns(cohort="cohort")))
+        self.assertTrue((output / "report.html").is_file())

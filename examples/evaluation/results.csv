@@ -1,0 +1,14 @@
+id,split,group,family,value,prediction,previous
+01,train,t1,North,1,,
+02,train,t1,North,2,,
+03,train,t2,South,3,,
+04,train,t3,South,2,,
+05,test,n1,North,0.7,0.9,1.2
+06,test,n1,North,1.1,1.0,1.6
+07,test,n2,North,2.9,2.8,2.8
+08,test,n3,North,3.3,3.1,2.9
+09,test,n4,North,2.6,2.6,2.9
+10,test,s1,South,1.8,2.8,1.9
+11,test,s2,South,2.3,1.4,1.7
+12,test,s3,South,1.9,2.1,1.7
+13,test,s4,South,1.0,1.1,1.5
