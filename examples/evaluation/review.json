@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "draws": 4000,
+  "seed": 42,
+  "studies": [
+    {
+      "title": "Comparison with the previous model",
+      "table": "results.csv",
+      "task": "regression",
+      "columns": {"cohort": "family", "baseline": "previous"}
+    },
+    {
+      "title": "Comparison with the training mean",
+      "table": "results.csv",
+      "task": "regression",
+      "columns": {"cohort": "family"}
+    }
+  ]
+}

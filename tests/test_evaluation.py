@@ -12,7 +12,7 @@ from unittest.mock import patch
 import numpy as np
 
 from proteinwork.__main__ import main
-from proteinwork.evaluation import Columns, evaluate_predictions
+from proteinwork.evaluation import Columns, evaluate_predictions, evaluate_studies
 from proteinwork.evaluation_report import render_report, write_report
 from proteinwork.validation import digest
 
@@ -111,3 +111,58 @@ class PredictionReviewTests(unittest.TestCase):
         study = json.loads((output / "report.json").read_bytes())["studies"][0]
         self.assertEqual(study, self.evaluate(columns=Columns(cohort="cohort")))
         self.assertTrue((output / "report.html").is_file())
+
+    def manifest(self, *studies, **overrides):
+        path = self.root / "review.json"
+        config = {"schema_version": 1, "studies": studies, **overrides}
+        path.write_text(json.dumps(config), encoding="utf-8")
+        return path
+
+    def test_review_uses_relative_tables_and_preserves_each_metric(self):
+        source = {"table": self.path.name, "sha256": digest(self.path)}
+        config = self.manifest(
+            {**source, "title": "Binary", "task": "binary", "columns": {"cohort": "cohort"},
+             "cohort_title": "history", "labels": {"new": "New family", "old": "Known family"}},
+            {**source, "title": "Numeric", "task": "regression", "columns": {"baseline": "prior"}},
+            draws=300, seed=5,
+        )
+        output = self.root / "combined"
+        command = ["proteinwork", "review", str(config), "--output", str(output)]
+        with patch("sys.argv", command), redirect_stdout(StringIO()):
+            self.assertEqual(main(), 0)
+        first, second = json.loads((output / "report.json").read_bytes())["studies"]
+        self.assertEqual(first["metric"], "Brier score")
+        self.assertEqual(first["cohort_title"], "history")
+        self.assertEqual([(r["source_label"], r["name"]) for r in first["cohorts"]],
+                         [("new", "New family"), ("old", "Known family")])
+        self.assertEqual(second, self.evaluate("regression", columns=Columns(baseline="prior"),
+                                               title="Numeric", draws=300, seed=5))
+        html = (output / "report.html").read_text(encoding="utf-8")
+        self.assertIn("New family", html)
+        self.assertNotIn(str(self.root), html)
+
+    def test_review_refuses_ambiguous_or_incomplete_configuration(self):
+        entry = {"table": self.path.name, "task": "binary", "title": "Trial"}
+        grouped = {**entry, "columns": {"cohort": "cohort"}}
+        for studies, overrides in (
+            ([], {}), ([entry, entry], {}), ([entry], {"schema_version": True}),
+            ([entry], {"draw": 120}), ([{**entry, "column": "value"}], {}),
+            ([{**entry, "columns": {"predictions": "y"}}], {}),
+            ([{**entry, "labels": {}}], {}),
+            ([{**grouped, "labels": {"old": "Old"}}], {}),
+            ([{**grouped, "labels": {"old": "A", "new": "A"}}], {}),
+            ([{**grouped, "labels": {"old": "A", "new": "B", "other": "C"}}], {}),
+        ):
+            with self.subTest(studies=studies, overrides=overrides), self.assertRaises(ValueError):
+                evaluate_studies(self.manifest(*studies, **overrides))
+
+    def test_changed_second_table_leaves_no_partial_review(self):
+        entry = {"table": self.path.name, "task": "binary", "title": "First"}
+        config = self.manifest(entry, {**entry, "title": "Second", "sha256": "0" * 64})
+        output = self.root / "incomplete"
+        command = ["proteinwork", "review", str(config), "--output", str(output)]
+        with patch("sys.argv", command), redirect_stderr(StringIO()) as error:
+            self.assertEqual(main(), 2)
+        self.assertIn("Study 2", error.getvalue())
+        self.assertIn("SHA256", error.getvalue())
+        self.assertFalse(output.exists())

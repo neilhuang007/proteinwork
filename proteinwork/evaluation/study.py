@@ -11,8 +11,9 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__
-from .validation import digest, integer
+from .. import __version__
+from ..validation import digest, integer
+from .metrics import Observation, summarize as summarize_errors
 
 
 @dataclass(frozen=True)
@@ -88,67 +89,12 @@ def _read(path, columns, task):
                 comparator = _number(row[columns.baseline], columns.baseline, line)
                 if task == "binary" and not 0 <= comparator <= 1:
                     raise ValueError(f"Expected a baseline probability on line {line}")
-            testing.append((identity, group, cohort, y, prediction, comparator))
+            testing.append(Observation(identity, group, cohort, y, prediction, comparator))
     if not training or not testing:
         raise ValueError("Both train and test observations are required")
     # Keep group totals and random draws invariant to CSV row order.
     testing.sort()
     return training, testing
-
-
-def _bootstrap(totals, gap, draws, rng):
-    """Resample complete groups. Keep both losses paired in every replicate."""
-    groups = len(totals)
-    if groups == 1:
-        return None
-    # Bound the temporary array of group indices for large collections.
-    batch = max(1, min(draws, 250_000 // groups))
-    sample = np.empty(draws)
-    for start in range(0, draws, batch):
-        count = min(batch, draws - start)
-        indices = rng.integers(groups, size=(count, groups))
-        sample[start:start + count] = gap(totals[indices].sum(axis=1))
-    return np.quantile(sample, [0.025, 0.975]).tolist()
-
-
-def _summary(rows, baseline, binary, draws, seed):
-    groups = [r[1] for r in rows]
-    _, index, sizes = np.unique(groups, return_inverse=True, return_counts=True)
-    y, predictions = np.array([(r[3], r[4]) for r in rows]).T
-    squared = (y - predictions) ** 2
-    if rows[0][5] is not None:
-        baseline = np.array([row[5] for row in rows])
-    comparison = (y - baseline) ** 2
-    totals = np.column_stack([sizes, np.bincount(index, squared), np.bincount(index, comparison)])
-    if not np.isfinite(totals).all():
-        raise ValueError("Outcome scale exceeds supported numerical precision")
-
-    def loss(sums, n):
-        mean = sums / n
-        return mean if binary else np.sqrt(mean)
-
-    def gap(values):
-        n, model_sum, baseline_sum = values.T
-        return loss(baseline_sum, n) - loss(model_sum, n)
-
-    combined = totals.sum(axis=0)
-    equal = (totals / sizes[:, None]).sum(axis=0)
-    interval = _bootstrap(totals, gap, draws, np.random.default_rng(seed))
-    if interval is None:
-        direction = "one_cluster"
-    elif interval[0] > 0:
-        direction = "model"
-    elif interval[1] < 0:
-        direction = "baseline"
-    else:
-        direction = "uncertain"
-    return {
-        "records": len(rows), "clusters": len(sizes), "largest_cluster": int(sizes.max()),
-        "model_loss": float(loss(combined[1], combined[0])),
-        "baseline_loss": float(loss(combined[2], combined[0])),
-        "gain": float(gap(combined)), "interval_95": interval,
-        "equal_cluster_gain": float(gap(equal)), "direction": direction,
-    }
 
 
 def evaluate_predictions(path: str | Path, *, task: str, columns: Columns = Columns(),
@@ -158,7 +104,9 @@ def evaluate_predictions(path: str | Path, *, task: str, columns: Columns = Colu
     Binary predictions must be probabilities. Regression inputs share one
     outcome scale. The cohort column is optional and only used on test rows.
     """
-    if task not in {"binary", "regression"}:
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("Study title must be nonempty")
+    if task not in ("binary", "regression"):
         raise ValueError("Task must be binary or regression")
     integer(draws, "draws", 100, 100_000)
     integer(seed, "seed")
@@ -179,12 +127,12 @@ def evaluate_predictions(path: str | Path, *, task: str, columns: Columns = Colu
     cohorts = defaultdict(list)
     if columns.cohort:
         for row in testing:
-            cohorts[row[2]].append(row)
+            cohorts[row.cohort].append(row)
 
     def summarize(rows):
         try:
             with np.errstate(over="raise", invalid="raise"):
-                return _summary(rows, baseline, task == "binary", draws, seed)
+                return summarize_errors(rows, baseline, task == "binary", draws, seed)
         except FloatingPointError as error:
             raise ValueError("Values exceed supported numerical precision") from error
 

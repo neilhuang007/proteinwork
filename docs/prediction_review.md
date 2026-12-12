@@ -14,6 +14,31 @@ Open `review/report.html` in a browser. It works offline. The same numbers and i
 
 In the example, the new model has an RMSE of 0.467 and the previous model has an RMSE of 0.397. The new model does better in North and worse in South. The pooled point estimate favors the previous model. The interval includes zero, so the observed advantage is uncertain.
 
+## Repeat a review across studies
+
+Save your study definitions in one JSON file. The [example review](../examples/evaluation/review.json) uses the same synthetic table twice to show how the comparison changes when the baseline changes.
+
+```shell
+proteinwork review examples/evaluation/review.json --output study_review
+```
+
+From Python, use the same file and inspect the results before writing the report.
+
+```python
+from proteinwork.evaluation import evaluate_studies, write_report
+
+studies = evaluate_studies("examples/evaluation/review.json")
+for study in studies:
+    print(study["title"], study["metric"], study["overall"]["gain"])
+write_report(studies, "python_review")
+```
+
+Set `schema_version` to 1 and provide a nonempty `studies` list in display order. Optional `draws` and `seed` apply to every study. Each entry needs a unique `title`, a `table` path relative to the JSON file or an absolute path, and a `task` of `binary` or `regression`. You can mix task types. Every study keeps its own units, baseline, test population and uncertainty interval. Do not pool their gains.
+
+* Use `columns` to map any of `identifier`, `split`, `cluster`, `observed`, `predicted`, `baseline` and `cohort` to CSV headers. Omitted fields use the defaults below.
+* To make technical labels readable, supply a `cluster_title` and, if using a cohort, a `cohort_title`. Optional `labels` must give each observed test cohort exactly one distinct display name. The JSON keeps its original value in `source_label`.
+* To repeat a published analysis, copy each study's `file_sha256` from the report into its `sha256` field in the study list. This checks the exact input bytes, including compression. If any study fails, the command identifies its position and leaves no partial report.
+
 ## Use your own table
 
 Provide a UTF8 CSV, optionally compressed with gzip. Each row represents one distinct record. Both training and test rows are required. Put a single outcome with consistent units and conditions in each study. The file can contain additional columns.
@@ -31,8 +56,7 @@ Do not use a record identifier as the cluster unless records are independent. Th
 ## Python interface
 
 ```python
-from proteinwork.evaluation import Columns, evaluate_predictions
-from proteinwork.evaluation_report import write_report
+from proteinwork.evaluation import Columns, evaluate_predictions, write_report
 
 study = evaluate_predictions(
     "examples/evaluation/results.csv",

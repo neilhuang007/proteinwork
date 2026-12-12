@@ -8,18 +8,21 @@ Install from this checkout with Python 3.13 or newer. The example uses archived 
 
 ```shell
 python -m pip install .
+proteinwork review examples/evaluation/review.json --output study_review
 proteinwork evaluate examples/evaluation/results.csv --task regression --cohort family --baseline previous --output review
 proteinwork verify output/research/cm_exact_direct_final
 proteinwork audit trace=output/research/cm_exact_direct_final/trace.csv.gz export=output/research/cm_exact_direct_final/candidates.fasta
 ```
 
-Open `review/report.html` to see which example family benefits from the new model. The [prediction review guide](docs/prediction_review.md) explains how to compare your own predictions, resample whole groups and interpret uncertainty. The example table is synthetic.
+Open `study_review/report.html` to compare two baselines on the same saved predictions. For a single comparison, open `review/report.html` to see how the result varies by family. The [prediction review guide](docs/prediction_review.md) explains how to compare your own predictions, resample whole groups and interpret uncertainty. The example table is synthetic.
 
 The example trace contains 2,048 observations and three distinct sequences. The two exported sequences account for 2,046 of those observations. Use the trace for frequency estimates and the export for a list of distinct records.
 
 For a table containing study splits, run `proteinwork audit measurements.csv --group-by split --fail-on-overlap`. Python users can import `audit_datasets` and `audit_splits` from `proteinwork.audit`. See the [dataset audit guide](docs/dataset_audits.md) for input formats, examples and limits.
 
-**Version 0.3 installation change.** The default install needs only NumPy and Biopython. For the numerical research commands use `python -m pip install ".[research]"` or the full Windows environment described below.
+The [repository guide](docs/repository_guide.md) maps each task to its command, Python module, tests and examples.
+
+**Installation options.** The default install needs only NumPy and Biopython. For the numerical research commands use `python -m pip install ".[research]"` or the full Windows environment described below.
 
 ## Protein candidate research workflow
 
