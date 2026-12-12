@@ -1,5 +1,7 @@
 # Research workflow and engineering decisions
 
+For existing collections and archived runs, start with the [dataset audit guide](dataset_audits.md). Version 0.3 stores warmup states separately and requires complete evidence for timing comparisons.
+
 This release implements the complete computational path from a pinned chorismate mutase model and research constraints to a traceable candidate library and an assay data round trip. Neil confirmed chorismate mutase and THRML simulation on 23 October 2026. Physical device access and new biological measurements are not available. Existing adviser review records remain unchanged.
 
 ## Research question and outputs

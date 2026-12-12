@@ -53,6 +53,10 @@ class ReviewPacketTests(unittest.TestCase):
         source = {"target_sha256": "target", "evaluation_sha256": "evaluation", "seeds": [1, 2, 3, 4]}
         reference = {**source, "seeds": [5, 6, 7, 8], "purpose": "reference", "method": "direct"}
         validate_reference(source, reference)
+        continuation = {"checkpoint_segments": [{"segment_seeds": [9, 10, 11, 12]}]}
+        with self.assertRaisesRegex(ValueError, "disjoint"):
+            validate_reference({**source, "sampler_metadata": continuation},
+                               {**reference, "sampler_metadata": continuation})
         for override in ({"target_sha256": "other"}, {"seeds": [1, 6, 7, 8]}, {"purpose": "candidate_library"}):
             with self.subTest(override=override), self.assertRaises(ValueError):
                 validate_reference(source, {**reference, **override})

@@ -6,35 +6,33 @@ from collections import defaultdict
 import statistics
 from pathlib import Path
 
-from .validation import digest, object_digest, read_json, save_json
+from .evidence import load_evidence
+from .validation import object_digest, read_json, save_json
 
 
 def freeze_plan(run_directories, output):
     records, grouped, identities, seen_evidence = [], defaultdict(list), set(), set()
     for directory in map(Path, run_directories):
-        from .workflow import verify_run
-        verify_run(directory)
-        evidence_hash = digest(directory / "manifest.json")
+        evidence = load_evidence(directory)
+        manifest = evidence.manifest
+        evidence_hash = manifest.source_sha256
         if evidence_hash in seen_evidence:
             raise ValueError("Duplicate run evidence cannot count as a repeated measurement")
         seen_evidence.add(evidence_hash)
-        manifest = read_json(directory / "manifest.json")
-        diagnostics = read_json(directory / "diagnostics.json")
+        diagnostics = evidence.diagnostics
         if manifest["case"]["split"] != "development":
             raise ValueError("Evaluation runs cannot train the method planner")
-        if digest(directory / "diagnostics.json") != manifest["artifacts"]["diagnostics.json"]:
-            raise ValueError("Development diagnostic artifact hash mismatch")
         identities.add((manifest["model_sha256"], manifest["evaluation_sha256"], manifest["code_sha256"],
                         manifest["comparison_context_sha256"]))
         record = {"manifest_path": str((directory / "manifest.json").resolve()),
-                  "manifest_sha256": digest(directory / "manifest.json"),
+                  "manifest_sha256": evidence_hash, "eligible_for_timing_comparison": evidence.timing_eligible,
                   "case_id": manifest["case"]["case_id"], "status": diagnostics["status"],
                   "target_sha256": manifest["target_sha256"],
                   "method": manifest["method"], "sampling_parameters": manifest["sampling_parameters"],
                   "kind": manifest["case"]["kind"], "seconds": manifest["elapsed_seconds"],
                   "budget_exceeded": manifest["budget_exceeded"]}
         records.append(record)
-        if diagnostics["status"] == "accuracy_passed" and not manifest["budget_exceeded"]:
+        if evidence.timing_eligible:
             signature = object_digest(record["sampling_parameters"])
             grouped[(record["kind"], record["method"], signature)].append(record)
     if not records or len(identities) != 1:

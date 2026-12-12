@@ -94,6 +94,9 @@ class DirectSamplingTests(unittest.TestCase):
         second = sample_direct(model, seeds=[71, 72], **options)
         differentBatch = sample_direct(model, seeds=[71, 73, 74], **options)
         np.testing.assert_array_equal(first.states, second.states)
+        np.testing.assert_array_equal(first.warmup_states, second.warmup_states)
+        np.testing.assert_array_equal(first.accepted[:, 0],
+                                      np.any(first.states[:, 0] != first.warmup_states[:, -1], axis=-1))
         np.testing.assert_array_equal(first.states[0], differentBatch.states[0])
         np.testing.assert_array_equal(first.initial_states[0], differentBatch.initial_states[0])
 
@@ -104,6 +107,7 @@ class DirectSamplingTests(unittest.TestCase):
         states, probability = enumerate_target(model, 1)
         _, transition = exact_direct_transition(model, 1)
         self.assertEqual(result.states.shape, (2, 6, 0))
+        self.assertEqual(result.warmup_states.shape, (2, 3, 0))
         self.assertEqual(states.shape, (1, 0))
         np.testing.assert_array_equal(probability, [1])
         np.testing.assert_array_equal(transition, [[1]])

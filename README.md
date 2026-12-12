@@ -1,8 +1,28 @@
-# Protein candidate research workflow
+# Proteinwork
+
+Audit protein datasets for exact overlap, inspect saved sampler traces and check whether timing measurements qualify for comparison. The audit library works across protein families. The numerical sampling benchmark uses chorismate mutase.
+
+## Quick start
+
+Install from this checkout with Python 3.13 or newer. The example uses archived evidence and works offline after installation.
+
+```shell
+python -m pip install .
+proteinwork verify output/research/cm_exact_direct_final
+proteinwork audit trace=output/research/cm_exact_direct_final/trace.csv.gz export=output/research/cm_exact_direct_final/candidates.fasta
+```
+
+The example trace contains 2,048 observations and three distinct sequences. The two exported sequences account for 2,046 of those observations. Use the trace for frequency estimates and the export for a list of distinct records.
+
+For a table containing study splits, run `proteinwork audit measurements.csv --group-by split --fail-on-overlap`. Python users can import `audit_datasets` and `audit_splits` from `proteinwork.audit`. See the [dataset audit guide](docs/dataset_audits.md) for input formats, examples and limits.
+
+**Version 0.3 installation change.** The default install needs only NumPy and Biopython. For the numerical research commands use `python -m pip install ".[research]"` or the full Windows environment described below.
+
+## Protein candidate research workflow
 
 The latest [Week 8 work](docs/week08/README.md) reduces reference output by 86.6% with identical trace arrays and diagnostics. A larger run completed 131,072 observations and identified the remaining residue frequency limitations. The broad reference still does not qualify.
 
-The [following weeks development record](docs/following_weeks.md) covers the latest code cleanup, repeated method comparison, independent broad reference attempt and candidate review packet. The full suite passes 120 tests. The new broad reference remains inadequate, so the broad candidate library retains its exploratory status and biological review is still pending.
+The [following weeks development record](docs/following_weeks.md) covers the latest code cleanup, repeated method comparison, independent broad reference attempt and candidate review packet. That milestone recorded 120 passing tests. The new broad reference remains inadequate, so the broad candidate library retains its exploratory status and biological review is still pending.
 
 The project now includes a working computational workflow for chorismate mutase candidate libraries: validated model loading, exact residue restrictions, optimized direct sampling, corrected encoded sampling through THRML, diagnostics, constrained candidate selection, FASTA export and an assay data round trip. Physical Extropic device access is not configured. No new biological measurements or improved protein function are claimed.
 

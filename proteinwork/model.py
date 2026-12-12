@@ -6,7 +6,6 @@ import csv
 from dataclasses import dataclass, field
 import hashlib
 import io
-import json
 import math
 from pathlib import Path
 from typing import BinaryIO, Sequence
@@ -14,7 +13,7 @@ import zipfile
 
 import numpy as np
 
-from .validation import _uniqueObjectPairs
+from .validation import read_json
 
 
 def _validateArrays(alphabet, fields, couplings):
@@ -310,10 +309,6 @@ class BenchmarkInputs:
     config: dict
 
 
-def _readJson(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_uniqueObjectPairs)
-
-
 def _parseFasta(data):
     records, current = {}, None
     for raw in data.decode("ascii").splitlines():
@@ -459,11 +454,11 @@ def load_benchmark(config_path) -> BenchmarkInputs:
     """Load local pinned bytes and validate coordinates, support and every case."""
     configPath = Path(config_path).resolve()
     root = configPath.parent.parent
-    config = _readJson(configPath)
-    restrictionData = _readJson(root / config["restriction_cases"])
+    config = read_json(configPath)
+    restrictionData = read_json(root / config["restriction_cases"])
     _validateContract(config, restrictionData)
     referenceConfig, archiveConfig = config["coordinate_reference"], config["archive"]
-    reference = _readJson(root / referenceConfig["metadata"])
+    reference = read_json(root / referenceConfig["metadata"])
     archivePath = root / archiveConfig["local_path"]
     if not archivePath.is_file():
         raise FileNotFoundError(f"Pinned archive is missing: {archivePath}. Acquire it explicitly before loading.")
@@ -490,9 +485,9 @@ def load_benchmark(config_path) -> BenchmarkInputs:
         raise ValueError("Mapped reference span disagrees with the benchmark contract")
     if not np.isfinite(model.energy(model.encode(fixture))):
         raise ValueError("Declared finite score fixture is outside original model support")
-    _validateSupport(model, _readJson(root / config["support"]))
+    _validateSupport(model, read_json(root / config["support"]))
     provenance = {"archive_sha256": archiveConfig["sha256"], "parameter_sha256": model.metadata["sha256"],
-                  "config_sha256": hashlib.sha256(configPath.read_bytes()).hexdigest(), "reference": reference,
+                  "config_sha256": config.source_sha256, "reference": reference,
                   "restriction_data": restrictionData, "finite_fixture": fixture}
     inputs = BenchmarkInputs(model, anchor, restrictionData["computational_witness"]["sequence"],
                              mapping, restrictionData["cases"], provenance, config)

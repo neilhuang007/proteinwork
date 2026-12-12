@@ -1,0 +1,45 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  library:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install the packaged library
+        run: |
+          python -m pip wheel --no-deps . -w dist
+          python -m pip install dist/*.whl
+          python -m pip check
+      - name: Check data audits and archived evidence outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -p "test_audit.py"
+          python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -p "test_evidence.py"
+          python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -p "test_comparison.py"
+          proteinwork verify "$GITHUB_WORKSPACE/output/research/cm_exact_direct_final"
+
+  research:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements/research-win-py313.txt
+      - name: Install the pinned Windows environment
+        run: python -m pip install --require-hashes -r requirements/research-win-py313.txt
+      - run: python -m pip install --no-deps .
+      - run: python -m pip check
+      - name: Run repository tests without downloading the optional benchmark
+        run: python -m unittest discover -s tests -v

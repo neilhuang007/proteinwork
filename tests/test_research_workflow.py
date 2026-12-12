@@ -58,6 +58,7 @@ class DiagnosticTests(unittest.TestCase):
                 anchor="AA", selected_pairs=[], evaluation=evaluation, reference=None, started=time.perf_counter(),
                 budget_seconds=100)
         self.assertEqual(result.states.shape, (4, 64, 2))
+        self.assertEqual(result.warmup_states.shape, (4, 8, 2))
         self.assertEqual([r["draws_per_chain"] for r in records], [32, 64])
         self.assertEqual(sampler.call_args_list[0].kwargs["warmup"], 8)
         self.assertEqual(sampler.call_args_list[1].kwargs["warmup"], 0)
@@ -74,6 +75,13 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(stuck["status"], "insufficient_or_constant_trace")
         self.assertFalse(stuck["constant_proven"])
         self.assertIsNone(stuck["mcse"])
+
+    def test_undefined_sample_sd_and_nonfinite_constants_fail_before_serialization(self):
+        for shape in ((0, 2), (2, 0), (1, 1)):
+            with self.subTest(shape=shape), self.assertRaises(ValueError):
+                summarize_observable(np.ones(shape))
+        with self.assertRaises(ValueError):
+            summarize_observable(np.ones((4, 4)), proven_value=np.inf)
 
     def test_known_constant_target_and_wrong_value(self):
         self.assertEqual(summarize_observable(np.ones((4, 20)), proven_value=1)["status"], "constant_verified")
@@ -110,7 +118,7 @@ class InputRulesTests(unittest.TestCase):
     def test_duplicate_unknown_and_ambiguous_json_fail(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "request.json"
-            for text in ('{"a":1,"a":2}', '{"a": NaN}', '[]'):
+            for text in ('{"a":1,"a":2}', '{"a": NaN}', '{"nested":[1e400]}', '{"a":-1e999}', '[]'):
                 path.write_text(text)
                 with self.assertRaises(ValueError):
                     read_json(path)
@@ -160,7 +168,14 @@ class WorkflowTests(unittest.TestCase):
             run = directory / "run"
             self.assertEqual(manifest["raw_observations"], 8192)
             self.assertEqual(manifest["exported_candidates"], 2)
-            self.assertEqual(verify_run(run)["status"], "verified")
+            verified = verify_run(run)
+            self.assertEqual(verified["status"], "verified")
+            self.assertTrue(verified["warmup_in_trace"])
+            with np.load(run / "trace.npz") as trace:
+                self.assertEqual(trace["warmup_states"].shape, (4, 32, 2))
+            self.assertIn("fixture residues 2 through 3", (run / "report.md").read_text())
+            self.assertFalse(verified["eligible_for_timing_comparison"])
+            self.assertEqual(freeze_plan([run], directory / "final.json")["choices"], {})
             with (run / "assay_worksheet.csv").open(newline="") as handle:
                 reader = csv.DictReader(handle)
                 columns, rows = reader.fieldnames, list(reader)
@@ -175,6 +190,13 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(receipt["new_measurements"], 2)
             with (directory / "assays.csv").open(newline="") as handle:
                 self.assertEqual(csv.DictReader(handle).fieldnames, ASSAY_FIELDS)
+            rows[0].update(value="1.0", round="00")
+            with measurements.open("w", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=columns)
+                writer.writeheader()
+                writer.writerow(rows[0])
+            with self.assertRaisesRegex(ValueError, "Duplicate"):
+                ingest_measurements(run, measurements, directory / "more.csv", directory / "assays.csv")
             with (run / "candidates.fasta").open("a") as handle:
                 handle.write("corruption")
             with self.assertRaises(ValueError):
@@ -202,23 +224,23 @@ class WorkflowTests(unittest.TestCase):
     def test_planner_keeps_methods_separate_and_rejects_duplicate_evidence(self):
         with TemporaryDirectory() as tmp:
             directory = Path(tmp)
-            manifest = self._run(directory)
-            manifest["elapsed_seconds"] = 10.0
-            save_json(directory / "run/manifest.json", manifest)
+            archive = ROOT / "output/week07/method_repeats_verified"
+            first = archive / "repeat1_direct"
             second = directory / "second"
-            shutil.copytree(directory / "run", second)
-            alternate = dict(manifest)
-            alternate["method"], alternate["elapsed_seconds"] = "encoded", 20.0
-            save_json(second / "manifest.json", alternate)
-            plan = freeze_plan([directory / "run", second], directory / "plan.json")
-            self.assertEqual(plan["choices"]["exact_conditional"]["method"], "direct")
-            self.assertEqual(plan["choices"]["exact_conditional"]["median_seconds"], 10.0)
+            shutil.copytree(archive / "repeat1_thrml", second)
+            manifest = read_json(first / "manifest.json")
+            alternate = read_json(second / "manifest.json")
+            plan = freeze_plan([first, second], directory / "plan.json")
+            decision = plan["choices"]["exact_conditional"]
+            self.assertEqual(decision["method"], "direct")
+            self.assertEqual(decision["median_seconds"], manifest["elapsed_seconds"])
+            self.assertEqual(decision["measurements"], 1)
             with self.assertRaises(ValueError):
-                freeze_plan([directory / "run", directory / "run"], directory / "duplicate.json")
+                freeze_plan([first, first], directory / "duplicate.json")
             alternate["comparison_context_sha256"] = "different_hardware_or_workload"
             save_json(second / "manifest.json", alternate)
             with self.assertRaises(ValueError):
-                freeze_plan([directory / "run", second], directory / "mismatched.json")
+                freeze_plan([first, second], directory / "mismatched.json")
 
 
 if __name__ == "__main__":

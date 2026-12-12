@@ -49,14 +49,17 @@ def charts():
     comparison = json.loads((PROJECT / 'output/week07/method_repeats_verified/comparison.json').read_text())
     content = label(0, 20, 'Elapsed time to the first qualified checkpoint, in seconds.')
     for index, method in enumerate(['direct', 'encoded']):
-        values = [run['elapsed_seconds'] for run in comparison['runs'] if run['method'] == method]
+        values = [run['elapsed_seconds'] for run in comparison['runs']
+                  if run.get('method') == method and run.get('eligible_for_timing_comparison') is True]
+        if not values:
+            raise ValueError(f'No qualified timings for {method}')
         vertical = 75 + index * 92
         median = statistics.median(values)
         color = WHITE if method == 'direct' else ACCENT
         content += label(0, vertical, 'Direct JAX' if method == 'direct' else 'Encoded THRML', WHITE)
         content += f'<rect x="185" y="{vertical-20}" width="{median*19}" height="27" fill="{color}" opacity=".85"/>'
         content += label(200 + median * 19, vertical, f'{median:.3f} s', color)
-        content += label(185, vertical + 34, f'Three runs ranged from {min(values):.3f} to {max(values):.3f} seconds.', GRAY, 14)
+        content += label(185, vertical + 34, f'Qualified runs ({len(values)}) ranged from {min(values):.3f} to {max(values):.3f} seconds.', GRAY, 14)
     svg_file('timing.svg', 920, 220, content)
     content = label(0, 20, 'Frequency uncertainty remains above the declared limit.')
     for index, (name, value, color) in enumerate([('Required limit', .0025, WHITE), ('Position 65 · F', .00683, ACCENT)]):

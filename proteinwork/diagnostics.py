@@ -18,11 +18,13 @@ def _finite(value):
 
 def summarize_observable(values, *, proven_value: float | None = None) -> dict:
     values = np.asarray(values, dtype=float)
-    if values.ndim != 2 or not np.all(np.isfinite(values)):
+    if values.ndim != 2 or values.size < 2 or not np.all(np.isfinite(values)):
         raise ValueError("Diagnostic observations must be finite arrays of chains and draws")
     base = {"mean": float(values.mean()), "sd": float(values.std(ddof=1)),
             "chains": values.shape[0], "draws_per_chain": values.shape[1]}
     if proven_value is not None:
+        if not math.isfinite(proven_value):
+            raise ValueError("A proven constant must be finite")
         correct = bool(np.allclose(values, proven_value, rtol=0, atol=1e-9))
         return {**base, "constant_proven": True, "expected_value": float(proven_value),
                 "constant_value_verified": correct, "rhat": None, "ess_bulk": None,

@@ -24,6 +24,7 @@ class SamplingResult:
     accepted: np.ndarray
     metadata: dict
     timings: dict
+    warmup_states: np.ndarray | None = None
 
 
 def _positiveBeta(beta):
@@ -164,7 +165,10 @@ def _compiledFunctions(nSites, draws, warmup, sweepsPerDraw):
         return states, local, keys, count + 1
 
     def warm(carry, parameters):
-        return jax.lax.fori_loop(0, warmup, lambda _, current: sweep(current, parameters), carry)
+        def record(current, _):
+            current = sweep(current, parameters)
+            return current, current[0]
+        return jax.lax.scan(record, carry, None, length=warmup)
 
     def sample(carry, parameters):
         def observe(current, _):
@@ -192,8 +196,9 @@ def _sampleJax(model, beta, seeds, draws, warmup, sweepsPerDraw, initialStates):
     sampleExecutable = sampleFunction.lower(carry, parameters).compile()
     compileSeconds = perf_counter() - started
     started = perf_counter()
-    warmed = warmExecutable(carry, parameters)
-    jax.block_until_ready(warmed)
+    warmed, history = warmExecutable(carry, parameters)
+    jax.block_until_ready((warmed, history))
+    warmup_states = np.asarray(history).swapaxes(0, 1)
     warmupSeconds = perf_counter() - started
     started = perf_counter()
     _, observations = sampleExecutable(warmed, parameters)
@@ -201,7 +206,7 @@ def _sampleJax(model, beta, seeds, draws, warmup, sweepsPerDraw, initialStates):
     states = np.asarray(observations[0]).swapaxes(0, 1).copy()
     changed = np.asarray(observations[1]).swapaxes(0, 1).copy()
     samplingSeconds = perf_counter() - started
-    return states, changed, {"compile_seconds": compileSeconds, "warmup_seconds": warmupSeconds,
+    return states, changed, warmup_states, {"compile_seconds": compileSeconds, "warmup_seconds": warmupSeconds,
                              "sampling_seconds": samplingSeconds}, {"backend": "jax", "jax_version": jax.__version__,
                              "device": str(jax.devices()[0]), "prng": "threefry2x32", "float64": True,
                              "local_field_refresh_sweeps": 128}
@@ -216,8 +221,10 @@ def _sampleNumpy(model, beta, seeds, draws, warmup, sweepsPerDraw, initialStates
             current[chain] = numpy_gibbs_sweep(model, current[chain:chain + 1], beta=beta, rng=rng)[0]
 
     started = perf_counter()
-    for _ in range(warmup):
+    warmup_states = np.empty((len(seeds), warmup, model.n_sites), dtype=np.int64)
+    for step in range(warmup):
         sweep()
+        warmup_states[:, step] = current
     warmupSeconds = perf_counter() - started
     states = np.empty((len(seeds), draws, model.n_sites), dtype=np.int64)
     changed = np.empty((len(seeds), draws), dtype=bool)
@@ -228,7 +235,7 @@ def _sampleNumpy(model, beta, seeds, draws, warmup, sweepsPerDraw, initialStates
             sweep()
         states[:, draw] = current
         changed[:, draw] = np.any(current != previous, axis=1)
-    return states, changed, {"compile_seconds": 0.0, "warmup_seconds": warmupSeconds,
+    return states, changed, warmup_states, {"compile_seconds": 0.0, "warmup_seconds": warmupSeconds,
                              "sampling_seconds": perf_counter() - started}, {"backend": "numpy", "float64": True,
                              "prng": "PCG64", "fallback_reason": "JAX is not installed"}
 
@@ -241,6 +248,7 @@ def sample_direct(model: ReducedModel, *, beta, seeds, draws, warmup, sweeps_per
         model, beta, seeds, draws, warmup, sweeps_per_draw, initial_states)
     if model.n_sites == 0:
         states = np.empty((len(seeds), draws, 0), dtype=np.int64)
+        warmup_states = np.empty((len(seeds), warmup, 0), dtype=np.int64)
         changed = np.zeros((len(seeds), draws), dtype=bool)
         timings = {"compile_seconds": 0.0, "warmup_seconds": 0.0, "sampling_seconds": 0.0}
         metadata = {"backend": "deterministic", "float64": True, "prng": "none"}
@@ -250,9 +258,9 @@ def sample_direct(model: ReducedModel, *, beta, seeds, draws, warmup, sweeps_per
         except ModuleNotFoundError as error:
             if error.name != "jax":
                 raise
-            states, changed, timings, metadata = _sampleNumpy(model, beta, seeds, draws, warmup, sweepsPerDraw, initialStates)
+            states, changed, warmup_states, timings, metadata = _sampleNumpy(model, beta, seeds, draws, warmup, sweepsPerDraw, initialStates)
         else:
-            states, changed, timings, metadata = _sampleJax(model, beta, seeds, draws, warmup, sweepsPerDraw, initialStates)
+            states, changed, warmup_states, timings, metadata = _sampleJax(model, beta, seeds, draws, warmup, sweepsPerDraw, initialStates)
     started = perf_counter()
     energies = model.energy(states)
     timings["energy_seconds"] = perf_counter() - started
@@ -263,4 +271,4 @@ def sample_direct(model: ReducedModel, *, beta, seeds, draws, warmup, sweeps_per
                      "seeds": list(seeds), "beta": beta, "repeats_retained": True,
                      "accepted_semantics": "endpoint differs from the preceding observation or final warmup state",
                      "initialization": "NumPy PCG64 SeedSequence with spawn key (0,), independent of transition keys"})
-    return SamplingResult(states, energies, initialStates, changed, metadata, timings)
+    return SamplingResult(states, energies, initialStates, changed, metadata, timings, warmup_states)

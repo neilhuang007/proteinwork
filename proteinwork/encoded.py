@@ -469,7 +469,8 @@ def sample_encoded(model, *, beta, seeds: Sequence[int], draws, warmup, sweeps_p
                      "warmup_invalid_endpoints": invalid[:, :warmup].tolist()})
     timings["total_seconds"] = time.perf_counter() - started
     return SamplingResult(states=states[:, warmup:], energies=energies[:, warmup:], initial_states=initialStates,
-                          accepted=accepted[:, warmup:], metadata=metadata, timings=timings)
+                          accepted=accepted[:, warmup:], metadata=metadata, timings=timings,
+                          warmup_states=states[:, :warmup])
 
 
 def _samplingMetadata(encoded, beta, proposalBeta, seeds, draws, warmup, sweeps, backend):

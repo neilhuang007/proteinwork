@@ -6,8 +6,8 @@ from pathlib import Path
 from collections import defaultdict
 import statistics
 
-from .validation import digest, object_digest, read_json, save_json
-from .workflow import verify_run
+from .evidence import load_evidence, run_seeds
+from .validation import object_digest, read_json, save_json
 
 
 def _summarize_repetitions(records):
@@ -19,9 +19,8 @@ def _summarize_repetitions(records):
     summaries = []
     for (method, signature), runs in sorted(groups.items()):
         qualified_times = [run["elapsed_seconds"] for run in runs if run["eligible_for_timing_comparison"]]
-        seed_sets = [set(run["seeds"]) for run in runs]
-        independent_seeds = all(not left & right for index, left in enumerate(seed_sets)
-                                for right in seed_sets[index + 1:])
+        seeds = [seed for run in runs for seed in run["all_seeds"]]
+        independent_seeds = len(seeds) == len(set(seeds))
         summaries.append({"method": method, "sampling_parameters_sha256": signature,
                           "sampling_parameters": runs[0]["sampling_parameters"],
                           "runs": len(runs), "qualified_runs": len(qualified_times),
@@ -40,27 +39,34 @@ def compare_runs(directories, output):
     records, targets, contexts, seen_evidence = [], set(), set(), set()
     for directory in map(Path, directories):
         failure = directory / "failure.json"
-        evidence_hash = digest(failure if failure.exists() else directory / "manifest.json")
+        failed = failure.exists()
+        if failed:
+            if (directory / "manifest.json").exists():
+                raise ValueError("Conflicting failure and completed run evidence")
+            failure_record = read_json(failure)
+            evidence_hash = failure_record.source_sha256
+        else:
+            evidence = load_evidence(directory)
+            manifest = evidence.manifest
+            evidence_hash = manifest.source_sha256
         if evidence_hash in seen_evidence:
             raise ValueError("Duplicate run evidence cannot count as a repeated measurement")
         seen_evidence.add(evidence_hash)
-        if failure.exists():
-            records.append({"run": str(directory.resolve()), "status": "failed", "failure": read_json(failure),
+        if failed:
+            records.append({"run": str(directory.resolve()), "status": "failed", "failure": failure_record,
                             "eligible_for_timing_comparison": False})
             continue
-        verify_run(directory)
-        manifest = read_json(directory / "manifest.json")
-        diagnostic = read_json(directory / "diagnostics.json")
+        diagnostic = evidence.diagnostics
         targets.add((manifest["target_sha256"], manifest["evaluation_sha256"], manifest["code_sha256"]))
         contexts.add(manifest["comparison_context_sha256"])
         records.append({"run": str(directory.resolve()), "method": manifest["method"],
                         "manifest_sha256": evidence_hash,
-                        "seeds": manifest["seeds"], "sampling_parameters": manifest["sampling_parameters"],
+                        "seeds": manifest["seeds"], "all_seeds": sorted(run_seeds(manifest)),
+                        "sampling_parameters": manifest["sampling_parameters"],
                         "backend": manifest["sampler_metadata"].get("backend"), "status": diagnostic["status"],
                         "elapsed_seconds": manifest["elapsed_seconds"], "raw_observations": manifest["raw_observations"],
                         "exported_candidates": manifest["exported_candidates"],
-                        "eligible_for_timing_comparison": (diagnostic["status"] == "accuracy_passed" and
-                            manifest["first_time_to_accuracy_established"] and not manifest["budget_exceeded"])})
+                        "eligible_for_timing_comparison": evidence.timing_eligible})
     if len(records) < 2 or len(targets) > 1 or len(contexts) > 1:
         raise ValueError("Comparison requires at least two runs with matching target, evaluation, code, hardware and selection objective")
     valid = [row for row in records if row["eligible_for_timing_comparison"]]

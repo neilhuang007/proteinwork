@@ -199,6 +199,7 @@ class EncodedSamplingTests(unittest.TestCase):
         expected = np.array([[literalEnergy(original, row) for row in chain] for chain in model.expand(first.states)])
         np.testing.assert_allclose(first.energies, expected, atol=1e-13)
         self.assertEqual(first.states.shape, (2, 40, 2))
+        np.testing.assert_array_equal(first.warmup_states, first.metadata["warmup_states"])
         self.assertGreater(first.metadata["invalid_endpoint_count"], 0)
         self.assertGreater(first.metadata["mh_rejection_count"], 0)
         self.assertEqual(first.metadata["binary_updates_per_attempt"], 14)

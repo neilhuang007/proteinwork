@@ -20,6 +20,12 @@ def main():
         command.add_argument("--output", type=Path, required=True)
     validate = commands.add_parser("validate", help="Validate a complete request before sampling")
     validate.add_argument("--request", type=Path, required=True)
+    audit = commands.add_parser("audit", help="Check existing FASTA or CSV collections for exact overlap")
+    audit.add_argument("datasets", metavar="INPUT", nargs="+", help="NAME=PATH entries or one CSV with --group-by")
+    audit.add_argument("--group-by", help="Compare groups within one CSV file")
+    audit.add_argument("--column", help="Sequence column in CSV files")
+    audit.add_argument("--output", type=Path, help="Save JSON to a new file")
+    audit.add_argument("--fail-on-overlap", action="store_true", help="Exit with code 4 on overlap")
     verify = commands.add_parser("verify", help="Verify saved evidence hashes and trace integrity")
     verify.add_argument("run", type=Path)
     plan = commands.add_parser("freeze-plan", help="Freeze a method choice from qualified development runs")
@@ -35,6 +41,29 @@ def main():
     comparison.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
+        if args.command == "audit":
+            from .audit import audit_datasets, audit_splits
+            if args.group_by is not None:
+                if len(args.datasets) != 1:
+                    raise ValueError("Grouping needs one CSV path")
+                result = audit_splits(args.datasets[0], group_by=args.group_by, column=args.column)
+            else:
+                datasets = {}
+                for item in args.datasets:
+                    label, _, path = item.partition("=")
+                    if not path or not label or label in datasets:
+                        raise ValueError("Supply a unique NAME=PATH for each dataset")
+                    datasets[label] = Path(path)
+                if args.fail_on_overlap and len(datasets) < 2:
+                    raise ValueError("Overlap checks need at least two datasets")
+                result = audit_datasets(datasets, column=args.column)
+            report = json.dumps(result, indent=2, allow_nan=False)
+            if args.output is not None:
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                with args.output.open("x", encoding="utf-8") as stream:
+                    stream.write(report + "\n")
+            print(report)
+            return 4 if args.fail_on_overlap and result["has_overlap"] else 0
         if args.command == "run":
             if args.output.exists():
                 raise ValueError("Output path already exists; use a new run directory")
@@ -48,7 +77,10 @@ def main():
                 return subprocess.run([sys.executable, "-m", "proteinwork", "_run", "--request", str(args.request.resolve()),
                                        "--output", str(args.output.resolve())], timeout=cap, check=False).returncode
             except subprocess.TimeoutExpired:
-                args.output.mkdir(parents=True, exist_ok=True)
+                if args.output.exists():
+                    print("Process timed out. Existing evidence was left unchanged.", file=sys.stderr)
+                    return 3
+                args.output.mkdir(parents=True)
                 save_json(args.output / "failure.json", {"status": "accuracy_not_reached", "reason": "wall_clock_budget_exhausted",
                     "budget_seconds": cap, "request": str(args.request.resolve()), "complete_run": False})
                 print("Run reached its wall clock budget; failure evidence was saved", file=sys.stderr)
@@ -61,7 +93,7 @@ def main():
             from .workflow import validate_request
             print(json.dumps(validate_request(args.request), indent=2))
         elif args.command == "verify":
-            from .workflow import verify_run
+            from .evidence import verify_run
             print(json.dumps(verify_run(args.run), indent=2))
         elif args.command == "freeze-plan":
             from .planner import freeze_plan
@@ -80,6 +112,8 @@ def main():
             save_json(args.output / "failure.json", {"status": "execution_failed", "error_type": type(error).__name__,
                 "reason": str(error), "request_sha256": digest(args.request) if args.request.is_file() else None,
                 "complete_run": False})
+        if isinstance(error, ModuleNotFoundError) and args.command in {"validate", "run", "_run"}:
+            print("The research commands require the proteinwork[research] extra.", file=sys.stderr)
         print(f"Input or execution error: {error}", file=sys.stderr)
         return 2
 

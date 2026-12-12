@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 from examples.week05.shared_analysis import mapped_changes, residue_profile
 from proteinwork.model import _parseFasta, load_benchmark
 from proteinwork.validation import digest, read_json, save_json
-from proteinwork.workflow import verify_run
+from proteinwork.evidence import run_seeds, verify_run
 
 
 def write_csv(path, rows, fields):
@@ -80,7 +80,7 @@ def validate_reference(source, reference):
             raise ValueError("Reference target or evaluation rules differ from the candidate run")
     if reference["purpose"] != "reference" or reference["method"] != "direct":
         raise ValueError("Supply a separate direct reference run")
-    if set(source["seeds"]) & set(reference["seeds"]):
+    if run_seeds(source) & run_seeds(reference):
         raise ValueError("Reference and candidate run seeds must be disjoint")
 
 

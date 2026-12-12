@@ -33,9 +33,15 @@ def read_json(path: str | Path) -> dict:
     def constant(value):
         raise ValueError(f"Nonfinite JSON value: {value}")
 
+    def finite_float(token):
+        number = float(token)
+        if not math.isfinite(number):
+            raise ValueError(f"Nonfinite JSON value: {token}")
+        return number
+
     data = Path(path).read_bytes()
     value = json.loads(data.decode("utf-8"),
-                       object_pairs_hook=_uniqueObjectPairs, parse_constant=constant)
+                       object_pairs_hook=_uniqueObjectPairs, parse_constant=constant, parse_float=finite_float)
     if not isinstance(value, dict):
         raise ValueError("The JSON document must be an object")
     document = SourceDocument(value)
@@ -60,7 +66,10 @@ def integer(value, name: str, minimum: int = 0, maximum: int | None = None) -> i
 def positive(value, name: str, allow_zero: bool = False) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name} must be a finite number")
-    result = float(value)
+    try:
+        result = float(value)
+    except OverflowError as error:
+        raise ValueError(f"{name} must be a finite number") from error
     if not math.isfinite(result) or (result < 0 if allow_zero else result <= 0):
         raise ValueError(f"{name} must be finite and {'nonnegative' if allow_zero else 'positive'}")
     return result

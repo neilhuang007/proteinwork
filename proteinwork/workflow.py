@@ -18,6 +18,7 @@ import uuid
 import numpy as np
 
 from .diagnostics import diagnose
+from .evidence import load_evidence, run_seeds, verify_run as verify_run
 from .direct import SamplingResult, sample_direct
 from .model import benchmark_domains, load_benchmark, restrict_model
 from .planner import choose_method
@@ -64,21 +65,20 @@ def _comparison_context(request, base):
 
 def _reference(path, *, target_sha256, current_seeds, evaluation_sha256):
     directory = Path(path)
-    manifest = read_json(directory / "manifest.json")
+    evidence = load_evidence(directory)
+    manifest = evidence.manifest
     if manifest.get("status") != "reference_qualified" or manifest.get("budget_exceeded", True):
         raise ValueError("Reference did not finish as a qualified reference within its runtime budget")
     if manifest["target_sha256"] != target_sha256 or manifest["evaluation_sha256"] != evaluation_sha256:
         raise ValueError("Reference target or evaluation rules differ from the requested experiment")
     if manifest["method"] != "direct":
         raise ValueError("Broad references must use the verified direct sampler")
-    if set(manifest["seeds"]) & set(current_seeds):
+    if run_seeds(manifest).intersection(current_seeds):
         raise ValueError("Reference and candidate chains require disjoint seeds")
-    if digest(directory / "diagnostics.json") != manifest["artifacts"]["diagnostics.json"]:
-        raise ValueError("Reference diagnostic artifact hash mismatch")
-    if digest(directory / "trace.npz") != manifest["artifacts"]["trace.npz"]:
-        raise ValueError("Reference trace artifact hash mismatch")
-    return read_json(directory / "diagnostics.json"), {
-        "path": str(directory.resolve()), "manifest_sha256": digest(directory / "manifest.json")}
+    if evidence.diagnostics.get("reference_qualification", {}).get("qualified") is not True:
+        raise ValueError("Reference diagnostics failed the independent adequacy checks")
+    return evidence.diagnostics, {
+        "path": str(directory.resolve()), "manifest_sha256": manifest.source_sha256}
 
 
 def _encoding_estimate(reduced):
@@ -124,6 +124,7 @@ def _prepareSelection(request, base, inputs):
 
 def _validateTraceBudget(inputs, reduced, sampling):
     traceBytes = 4 * sampling["draws"] * (inputs.model.n_sites + reduced.n_sites + 3) * 8
+    traceBytes += 4 * sampling["warmup"] * reduced.n_sites * 8
     if traceBytes > sampling.get("max_bytes", 536870912):
         raise ValueError("Requested trace exceeds its memory budget")
     return traceBytes
@@ -148,10 +149,7 @@ def validate_request(request_path):
             "physical_execution": False}
 
 
-def _sample_with_checkpoints(reduced, *, sampling, beta, anchor, selected_pairs, evaluation, reference, started, budget_seconds,
-                             qualification_goal="sampling"):
-    if qualification_goal not in ("sampling", "reference"):
-        raise ValueError("Unknown checkpoint qualification goal")
+def _checkpoint_schedule(sampling, evaluation):
     checkpoints = [n for n in evaluation["timing"]["checkpoints_post_warmup_observations_per_chain"]
                    if n <= sampling["draws"]]
     use_checkpoints = sampling.get("checkpoint_policy", "final") == "first_qualified"
@@ -159,15 +157,8 @@ def _sample_with_checkpoints(reduced, *, sampling, beta, anchor, selected_pairs,
         checkpoints = [sampling["draws"]]
     elif not checkpoints or checkpoints[-1] != sampling["draws"]:
         checkpoints.append(sampling["draws"])
-    segments, records, previous, diagnosis = [], [], 0, None
-    sample_seconds, diagnostic_seconds, used_seeds = 0.0, 0.0, set()
+    used_seeds = set()
     for segment_index, endpoint in enumerate(checkpoints):
-        if time.perf_counter() - started >= budget_seconds:
-            if not segments:
-                raise TimeoutError("Runtime budget exhausted during input preparation")
-            diagnosis["status"] = "accuracy_not_reached"
-            diagnosis["checks"]["elapsed_budget"] = False
-            break
         if segment_index == 0:
             seeds = sampling["seeds"]
         else:
@@ -176,6 +167,22 @@ def _sample_with_checkpoints(reduced, *, sampling, beta, anchor, selected_pairs,
         if len(set(seeds)) != len(seeds) or used_seeds & set(seeds):
             raise ValueError("Deterministic segment seed collision")
         used_seeds.update(seeds)
+        yield endpoint, seeds
+
+
+def _sample_with_checkpoints(reduced, *, sampling, beta, anchor, selected_pairs, evaluation, reference, started, budget_seconds,
+                             qualification_goal="sampling"):
+    if qualification_goal not in ("sampling", "reference"):
+        raise ValueError("Unknown checkpoint qualification goal")
+    segments, records, previous, diagnosis = [], [], 0, None
+    sample_seconds, diagnostic_seconds = 0.0, 0.0
+    for segment_index, (endpoint, seeds) in enumerate(_checkpoint_schedule(sampling, evaluation)):
+        if time.perf_counter() - started >= budget_seconds:
+            if not segments:
+                raise TimeoutError("Runtime budget exhausted during input preparation")
+            diagnosis["status"] = "accuracy_not_reached"
+            diagnosis["checks"]["elapsed_budget"] = False
+            break
         controls = {"seeds": seeds, "draws": endpoint - previous,
                     "warmup": sampling["warmup"] if segment_index == 0 else 0,
                     "sweeps_per_draw": sampling.get("sweeps_per_draw", 1),
@@ -192,8 +199,8 @@ def _sample_with_checkpoints(reduced, *, sampling, beta, anchor, selected_pairs,
         segments.append(segment)
         result = SamplingResult(segment.states if len(segments) == 1 else np.concatenate([s.states for s in segments], axis=1),
             segment.energies if len(segments) == 1 else np.concatenate([s.energies for s in segments], axis=1), segments[0].initial_states,
-            segment.accepted if len(segments) == 1 else np.concatenate([s.accepted for s in segments], axis=1), dict(segment.metadata),
-            {"segments": [s.timings for s in segments]})
+            segment.accepted if len(segments) == 1 else np.concatenate([s.accepted for s in segments], axis=1), dict(segments[0].metadata),
+            {"segments": [s.timings for s in segments]}, warmup_states=segments[0].warmup_states)
         begin = time.perf_counter()
         diagnosis = diagnose(reduced, result, beta=beta, anchor=anchor, selected_pairs=selected_pairs,
                              evaluation=evaluation, reference=reference)
@@ -211,8 +218,15 @@ def _sample_with_checkpoints(reduced, *, sampling, beta, anchor, selected_pairs,
             diagnosis["status"] = "accuracy_not_reached"
             diagnosis["checks"]["elapsed_budget"] = False
             break
-        if use_checkpoints and qualified and is_declared:
+        if sampling.get("checkpoint_policy") == "first_qualified" and qualified and is_declared:
             break
+    if sampling["method"] == "encoded" and len(segments) > 1:
+        result.metadata["draws"] = result.states.shape[1]
+        for key in ("invalid_endpoint_count", "mh_rejection_count"):
+            result.metadata[key] = sum(segment.metadata[key] for segment in segments)
+        result.metadata["invalid_endpoints"] = [
+            [flag for segment in segments for flag in segment.metadata["invalid_endpoints"][chain]]
+            for chain in range(result.states.shape[0])]
     result.metadata["checkpoint_segments"] = records
     result.metadata["segment_randomness"] = "Independent deterministic substreams; state continues across boundaries; only the first segment warms up"
     result.metadata["draws_per_chain"] = result.states.shape[1]
@@ -256,7 +270,8 @@ def run_workflow(request_path, output_path):
     reference = reference_provenance = None
     if "reference_run" in request:
         reference, reference_provenance = _reference(resolve("reference_run"), target_sha256=target_hash,
-            current_seeds=sampling["seeds"], evaluation_sha256=evaluation_hash)
+            current_seeds={seed for _, seeds in _checkpoint_schedule(sampling, evaluation) for seed in seeds},
+            evaluation_sha256=evaluation_hash)
     selected_pairs = evaluation["selected_pair_observables"].get(case["case_id"], [])
     settings, preflight = _prepareSelection(request, base, inputs)
     encoded_report = _encoding_estimate(reduced)
@@ -317,7 +332,8 @@ def run_workflow(request_path, output_path):
     save_json(work / "selection.json", design)
     save_json(work / "encoding_resources.json", encoded_report)
     np.savez_compressed(work / "trace.npz", states=result.states, full_states=full, energies=result.energies,
-                        initial_states=result.initial_states, sampler_event=result.accepted)
+                        initial_states=result.initial_states, sampler_event=result.accepted,
+                        warmup_states=result.warmup_states)
     with gzip.open(work / "trace.csv.gz", "wt", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(["chain", "draw", "aligned_sequence", "energy", "sampler_event", "state_changed_from_previous_observation"])
@@ -398,6 +414,7 @@ def run_workflow(request_path, output_path):
         "budget_exceeded": budget_exceeded, "predeclared_checkpoint": measured_checkpoint,
         "qualified_checkpoint_elapsed_seconds": elapsed if eligible_time else None,
         "first_time_to_accuracy_established": eligible_time and sampling.get("checkpoint_policy") == "first_qualified",
+        "warmup_in_trace": True,
         "raw_observations": int(full.shape[0] * full.shape[1]),
         "unique_candidates": unique_count, "candidate_pool_materialized": not is_reference, "exported_candidates": len(selected),
         "export_permission": "explicit_exploratory" if request.get("allow_unqualified_export", False) else "qualified_only",
@@ -406,6 +423,8 @@ def run_workflow(request_path, output_path):
                            "span": inputs.config["coordinate_reference"]["reference_span_in_full_accession"],
                            "description": "Modeled domain segment, not the full accession construct"},
         "claim_limits": {"improved_function": False, "hardware_speedup": False, "independent_potts_assay_validation": False}}
+    scope = manifest["sequence_scope"]
+    start_position, end_position = scope["span"]
     report = (f"# Protein candidate run\n\nStatus: {status}.\n\n"
               f"Case: `{case['case_id']}`. Method: `{sampling['method']}`. "
               f"Recorded {manifest['raw_observations']} observations in four chains and {unique_count} distinct sequences.\n\n"
@@ -414,7 +433,7 @@ def run_workflow(request_path, output_path):
               "Raw traces retain repeated states. Reference runs skip candidate materialization and selection. "
               "Every exported candidate is linked to its original chain and draw. "
               "The library applies separate selection rules and does not represent equilibrium frequencies.\n\n"
-              "The exported sequence is the modeled CM segment corresponding to Q5SLA5 residues 2 through 90. "
+              f"The modeled segment corresponds to {scope['accession']} residues {start_position} through {end_position}. "
               "Its model score is not measured activity or stability. No physical Extropic device was used.\n\n"
               "Inspect `rules.json`, `diagnostics.json`, `selection.json` and `profile.json` for the applied rules, "
               "failed checks, objective and timing. Fill measured values and experimental context in "
@@ -424,19 +443,3 @@ def run_workflow(request_path, output_path):
     save_json(work / "manifest.json", manifest)
     work.rename(output)
     return manifest
-
-
-def verify_run(directory):
-    directory = Path(directory)
-    manifest = read_json(directory / "manifest.json")
-    failures = [name for name, expected in manifest["artifacts"].items()
-                if not (directory / name).is_file() or digest(directory / name) != expected]
-    if failures:
-        raise ValueError(f"Run artifact verification failed: {failures}")
-    with np.load(directory / "trace.npz", allow_pickle=False) as trace:
-        if trace["states"].shape[:2] != trace["energies"].shape:
-            raise ValueError("Trace shapes do not agree")
-        if trace["energies"].size != manifest["raw_observations"] or not np.all(np.isfinite(trace["energies"])):
-            raise ValueError("Trace observation count or finite energies failed validation")
-    return {"status": "verified", "artifacts": len(manifest["artifacts"]),
-            "raw_observations": manifest["raw_observations"]}
