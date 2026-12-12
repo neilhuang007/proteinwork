@@ -1,0 +1,2 @@
+-r research-win-py313.txt
+rdkit==2025.9.6 --hash=sha256:95572cd31ae6f57b9c77a25e904564bc4b973d0776614e65d89f22e0183552fd

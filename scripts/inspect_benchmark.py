@@ -1,4 +1,4 @@
-"""Stdlib acquisition/admission inspection, independent of the Week 5 loader.
+"""Benchmark acquisition and admission inspection, independent of the production loader.
 
 This script never trains, changes parameters, samples chains, or asserts that a
 synthetic support witness is a natural protein. The ZIP stays ignored locally.
@@ -15,6 +15,7 @@ import itertools
 import json
 import math
 from pathlib import Path
+import tempfile
 import urllib.request
 import zipfile
 
@@ -226,20 +227,76 @@ def exact_probabilities(scores: dict[str, dict], beta: float = 1.0) -> dict[str,
     return {name: value / total for name, value in weights.items()}
 
 
+def structure_coverage(path: Path, config: dict) -> dict:
+    """Map the two deposited HB8 crystal forms to the frozen sequence, not to designed proteins."""
+    from Bio import SeqIO
+    from Bio.PDB import PDBParser
+    from Bio.SeqUtils import seq1
+
+    reference = json.loads((ROOT / config["coordinate_reference"]["metadata"]).read_text(encoding="utf-8"))
+    sequence = reference["full_accession_sequence"]
+    mapped = {row["uniprot_position_1based"] for row in coordinate_map(reference["aligned_sequence"], sequence)
+              if row["uniprot_position_1based"] is not None}
+    data = path.read_bytes()
+    text = data.decode("ascii")
+    structure = PDBParser(PERMISSIVE=False, QUIET=True).get_structure("reference", io.StringIO(text))
+    entry = structure.header["idcode"].upper()
+    if entry not in ("2D8D", "2D8E") or len(structure) != 1 or structure.header["structure_method"] != "x-ray diffraction":
+        raise ValueError("Expected the single deposited X-ray model for 2D8D or 2D8E")
+    chains = {}
+    for record in SeqIO.parse(io.StringIO(text), "pdb-seqres"):
+        chain = record.annotations["chain"]
+        if str(record.seq) != sequence[:90] or chain in chains:
+            raise ValueError("Deposited chain sequence disagrees with the expected 90-residue construct")
+        observed = set()
+        for residue in structure[0][chain]:
+            hetero, position, insertion = residue.id
+            if hetero != " ":
+                continue
+            if (insertion != " " or not 1 <= position <= len(record.seq)
+                    or seq1(residue.resname) != sequence[position - 1]):
+                raise ValueError("Observed residue identity or numbering disagrees with the reference")
+            if "CA" in residue and (residue["CA"].get_occupancy() or 0) > 0 and all(map(math.isfinite, residue["CA"].coord)):
+                observed.add(position)
+        chains[chain] = {"deposited_residues": len(record.seq), "pdb_dbxrefs": record.dbxrefs,
+                         "mapped_residues_with_ca": len(mapped & observed),
+                         "mapped_positions_without_ca": sorted(mapped - observed)}
+    if set(chains) != ({"A", "B"} if entry == "2D8D" else {"A"}):
+        raise ValueError("Expected deposited protein chains are missing or ambiguous")
+    return {"entry": entry, "canonical_download_url": f"https://files.rcsb.org/download/{entry}.pdb",
+            "local_file": path.name, "local_bytes": len(data), "local_sha256": hashlib.sha256(data).hexdigest(),
+            "method": structure.header["structure_method"], "resolution_angstrom": structure.header["resolution"],
+            "accession": reference["uniprot_accession"], "mapped_residues": len(mapped), "chains": chains,
+            "basis": "Local file: exact SEQRES match to accession 1-90; positive-occupancy C-alpha coordinates within the alignment span."}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--download", action="store_true", help="download pinned archive if missing")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--download", action="store_true", help="download missing archive, then regenerate inspection evidence")
+    mode.add_argument("--fetch-only", action="store_true", help="fetch the pinned archive afresh without rewriting inspection evidence")
+    mode.add_argument("--structure", type=Path, help="report observed coverage of a local 2D8D or 2D8E PDB (research environment)")
     args = parser.parse_args()
     config = json.loads((ROOT / "configs/benchmark.json").read_text(encoding="utf-8"))
+    if args.structure:
+        print(json.dumps(structure_coverage(args.structure, config), indent=2, allow_nan=False))
+        return
     archive_config = config["archive"]
     archive_path = ROOT / archive_config["local_path"]
-    if not archive_path.exists():
-        if not args.download:
-            parser.error("Archive missing; run once with --download")
-        data = urllib.request.urlopen(archive_config["url"], timeout=60).read(archive_config["bytes"] + 1)
+    if args.fetch_only or not archive_path.exists():
+        if not (args.download or args.fetch_only):
+            parser.error("Archive missing; run once with --fetch-only")
+        with urllib.request.urlopen(archive_config["url"], timeout=60) as response:
+            data = response.read(archive_config["bytes"] + 1)
         verify_bytes(data, archive_config["sha256"], archive_config["bytes"])
         archive_path.parent.mkdir(parents=True, exist_ok=True)
-        archive_path.write_bytes(data)
+        with tempfile.TemporaryDirectory(dir=archive_path.parent) as staging:
+            staged = Path(staging) / archive_path.name
+            staged.write_bytes(data)
+            staged.replace(archive_path)
+        if args.fetch_only:
+            print(f"Fetched {len(data)} pinned bytes to {archive_path}")
+            return
     archive_data = archive_path.read_bytes()
     verify_bytes(archive_data, archive_config["sha256"], archive_config["bytes"])
     metadata = json.loads((ROOT / config["coordinate_reference"]["metadata"]).read_text(encoding="utf-8"))

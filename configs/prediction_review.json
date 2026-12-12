@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "draws": 4000,
+  "seed": 42,
+  "studies": [
+    {
+      "title": "Carbonic anhydrase II inhibition (pKi)",
+      "task": "regression",
+      "table": "../models/ca2-pki/split.csv.gz",
+      "sha256": "d2ab7490f238c59949da0d1f7701a0aa968602e140498e45f51f235df2736b4f",
+      "columns": {
+        "cluster": "split_component",
+        "cohort": "publication_novel"
+      },
+      "cohort_title": "publication history",
+      "cluster_title": "scaffold component",
+      "labels": {
+        "False": "Publication overlap",
+        "True": "Unseen publications"
+      }
+    },
+    {
+      "title": "Chorismate mutase complementation",
+      "task": "binary",
+      "table": "../models/cm-function/split.csv.gz",
+      "sha256": "993493ace8698be71d7d6e7be6a0b62a32e065dee104e2d6bc932547fab4b73c",
+      "columns": {
+        "observed": "label",
+        "predicted": "test_prediction",
+        "cohort": "test_domain"
+      },
+      "cohort_title": "model domain",
+      "cluster_title": "sequence similarity group",
+      "labels": {
+        "extrapolation": "Extrapolation",
+        "in_domain": "Within domain"
+      }
+    },
+    {
+      "title": "Aqueous solubility (log mol/L)",
+      "task": "regression",
+      "table": "../models/esol/split.csv.gz",
+      "sha256": "9ab53b3f2ba9d3bde26e5beb07d83df9613cf309b654121fc33819ff66fd5890",
+      "columns": {
+        "cohort": "domain"
+      },
+      "cohort_title": "model domain",
+      "cluster_title": "scaffold group",
+      "labels": {
+        "in_domain": "Within domain",
+        "out_of_domain": "Outside domain"
+      }
+    }
+  ]
+}

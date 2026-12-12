@@ -63,7 +63,7 @@ def _comparison_context(request, base):
                           "allow_unqualified_export": request.get("allow_unqualified_export", False)})
 
 
-def _reference(path, *, target_sha256, current_seeds, evaluation_sha256):
+def _reference(path, *, target_sha256, current_seeds, evaluation_sha256, code_sha256, case_id):
     directory = Path(path)
     evidence = load_evidence(directory)
     manifest = evidence.manifest
@@ -71,8 +71,10 @@ def _reference(path, *, target_sha256, current_seeds, evaluation_sha256):
         raise ValueError("Reference did not finish as a qualified reference within its runtime budget")
     if manifest["target_sha256"] != target_sha256 or manifest["evaluation_sha256"] != evaluation_sha256:
         raise ValueError("Reference target or evaluation rules differ from the requested experiment")
-    if manifest["method"] != "direct":
-        raise ValueError("Broad references must use the verified direct sampler")
+    if manifest["code_sha256"] != code_sha256:
+        raise ValueError("Reference must qualify under the current implementation and diagnostics")
+    if manifest.get("purpose") != "reference" or manifest["method"] != "direct" or manifest["case"]["case_id"] != case_id:
+        raise ValueError("Broad references must be independent direct reference runs for the same case and observables")
     if run_seeds(manifest).intersection(current_seeds):
         raise ValueError("Reference and candidate chains require disjoint seeds")
     if evidence.diagnostics.get("reference_qualification", {}).get("qualified") is not True:
@@ -81,10 +83,10 @@ def _reference(path, *, target_sha256, current_seeds, evaluation_sha256):
         "path": str(directory.resolve()), "manifest_sha256": manifest.source_sha256}
 
 
-def _encoding_estimate(reduced):
+def _encoding_estimate(reduced, penalty=2.0):
     domainSizes = [len(domain) for domain in reduced.domains]
     spinCount = sum(domainSizes)
-    withinSiteEdges = sum(size * (size - 1) // 2 for size in domainSizes)
+    withinSiteEdges = sum(size * (size - 1) // 2 for size in domainSizes) if penalty else 0
     crossSiteEdges = 0
     for leftSite, leftDomain in enumerate(reduced.domains):
         for rightSite in range(leftSite + 1, reduced.n_sites):
@@ -106,7 +108,64 @@ def _prepareTarget(request, base):
     if (evaluation.get("precision") != "float64" or evaluation.get("chains_per_condition") != 4
             or not math.isclose(beta * evaluation["temperature"], 1.0, rel_tol=1e-12)):
         raise ValueError("Request and evaluation contract differ in precision, chains or temperature")
-    return evaluation, inputs, domains, applied, beta, restrict_model(inputs.model, domains)
+    case = next(case for case in inputs.cases if case["case_id"] == request["case_id"])
+    split_key = {"development": "development_case_ids", "evaluation": "evaluation_case_ids"}.get(case["split"])
+    if split_key is None or request["case_id"] not in evaluation[split_key]:
+        raise ValueError("Case split is missing or inconsistent with the evaluation contract")
+    return evaluation, inputs, domains, applied, beta, restrict_model(inputs.model, domains), case
+
+
+def audit_kernel(request_path):
+    """Compare a bounded, enumerated observation kernel with the full-source Boltzmann law."""
+    from .direct import _probabilities, exact_direct_transition
+
+    request, base = load_request(request_path)
+    sampling = request["sampling"]
+    method = sampling["method"]
+    if method == "planner":
+        raise ValueError("Kernel analysis requires an explicit direct or encoded method")
+    evaluation, inputs, domains, _, beta, reduced, _ = _prepareTarget(request, base)
+    state_count = math.prod(map(len, reduced.domains))
+    if state_count > 128:
+        raise ValueError(f"Kernel analysis needs {state_count} categorical states; the limit is 128")
+    sweeps = sampling.get("sweeps_per_draw", 1)
+    if method == "direct":
+        states, sweep = exact_direct_transition(reduced, beta, max_states=128)
+        transition = np.linalg.matrix_power(sweep, sweeps)
+    else:
+        from .encoded import exact_encoded_transition
+
+        if sum(map(len, reduced.domains)) > 8:
+            raise ValueError("Encoded kernel analysis is limited to 256 binary words (8 spins)")
+        options = {key: sampling[key] for key in ("penalty", "proposal_beta", "coefficient_scale", "quantization_step") if key in sampling}
+        states, transition = exact_encoded_transition(reduced, beta, max_states=128,
+            max_binary_states=256, sweeps_per_draw=sweeps, **options)
+    if not np.isfinite(transition).all():
+        raise ValueError("Nonfinite entry in enumerated transition matrix")
+    energies = inputs.model.energy(reduced.expand(states))
+    target = _probabilities(-energies, beta)
+    limits = evaluation["exact_kernel_checks"]
+    row_error = float(np.max(np.abs(transition.sum(axis=1) - 1)))
+    minimum = float(transition.min())
+    stationarity_error = float(np.max(np.abs(target @ transition - target)))
+    flux = target[:, None] * transition
+    balance_error = float(np.max(np.abs(flux - flux.T)))
+    checks = {"row_sums": row_error <= limits["maximum_row_sum_error"],
+              "nonnegative_within_roundoff": minimum >= limits["minimum_transition_probability"],
+              "stationarity": stationarity_error <= limits["maximum_stationarity_error"]}
+    if method == "encoded":
+        checks["detailed_balance"] = balance_error <= limits["maximum_stationarity_error"]
+    return {"status": "kernel_checks_passed" if all(checks.values()) else "kernel_checks_failed",
+            "case_id": request["case_id"], "method": method, "sweeps_per_observation": sweeps,
+            "model_sha256": inputs.config["archive"]["member_sha256"],
+            "target_sha256": _target_fingerprint(inputs, domains, beta),
+            "request_sha256": request.source_sha256, "evaluation_sha256": evaluation.source_sha256,
+            "state_count": state_count, "checks": checks, "maximum_row_sum_error": row_error,
+            "minimum_transition_probability": minimum, "maximum_stationarity_error": stationarity_error,
+            "maximum_detailed_balance_error": balance_error, "detailed_balance_required": method == "encoded",
+            "worst_start_tv_after_one_observation": float(np.abs(transition - target).sum(axis=1).max() / 2),
+            "stationary_change_probability": float(flux[~np.eye(state_count, dtype=bool)].sum()),
+            "scope": "One mathematical observation kernel against full-source energies; no backend timing or protein activity measurement."}
 
 
 def _prepareSelection(request, base, inputs):
@@ -130,19 +189,53 @@ def _validateTraceBudget(inputs, reduced, sampling):
     return traceBytes
 
 
-def validate_request(request_path):
-    request, base = load_request(request_path)
-    _, inputs, domains, applied, beta, reduced = _prepareTarget(request, base)
-    _, preflight = _prepareSelection(request, base, inputs)
-    estimate = _encoding_estimate(reduced)
-    sampling = request["sampling"]
+def _prepareSampling(request, base, evaluation, inputs, domains, reduced, beta, case):
+    fingerprints = {"model_sha256": inputs.config["archive"]["member_sha256"],
+                    "evaluation_sha256": evaluation.source_sha256, "code_sha256": implementation_fingerprint(),
+                    "comparison_context_sha256": _comparison_context(request, base)}
+    sampling = dict(request["sampling"])
+    plan = None
+    if sampling["method"] == "planner":
+        plan = choose_method(base / request["planner"], case_kind=case["kind"], **fingerprints)
+        sampling["method"] = plan["method"]
+        for key in ("backend", "penalty", "proposal_beta", "coefficient_scale", "quantization_step",
+                    "sweeps_per_draw", "warmup", "draws", "checkpoint_policy"):
+            if key in plan["sampling_parameters"]:
+                sampling[key] = plan["sampling_parameters"][key]
+            elif key in ("backend", "penalty", "proposal_beta", "coefficient_scale", "quantization_step"):
+                sampling.pop(key, None)
+    estimate = _encoding_estimate(reduced, sampling.get("penalty", 2.0))
     trace_bytes = _validateTraceBudget(inputs, reduced, sampling)
     if sampling["method"] == "encoded":
-        if estimate["logical_spins"] > sampling.get("max_spins", 2048) or estimate["logical_edges"] > sampling.get("max_edges", 2000000):
-            raise ValueError("Encoded problem exceeds its declared graph budget")
+        from .encoded import _checkBudget, _checkTraceBudget
+
+        max_bytes = sampling.get("max_bytes", 536870912)
+        graph_bytes = _checkBudget(estimate["logical_spins"], estimate["logical_edges"],
+                                   sampling.get("max_spins", 2048), sampling.get("max_edges", 2000000), max_bytes)
+        previous = 0
+        for endpoint, seeds in _checkpoint_schedule(sampling, evaluation):
+            _checkTraceBudget(graph_bytes, len(seeds), reduced.n_sites, endpoint - previous,
+                              sampling["warmup"] if previous == 0 else 0, max_bytes)
+            previous = endpoint
         if sampling.get("backend") == "thrml" and estimate["logical_spins"] > 64:
             raise ValueError("THRML sequence adapter supports at most 64 spins; use JAX for broad encoded sampling or THRML batch selection")
-    return {"status": "validated", "case_id": request["case_id"], "beta": beta,
+    fingerprints["target_sha256"] = _target_fingerprint(inputs, domains, beta)
+    reference = reference_provenance = None
+    if "reference_run" in request:
+        reference, reference_provenance = _reference(base / request["reference_run"],
+            target_sha256=fingerprints["target_sha256"], current_seeds={seed for _, seeds in
+                _checkpoint_schedule(sampling, evaluation) for seed in seeds},
+            evaluation_sha256=fingerprints["evaluation_sha256"], code_sha256=fingerprints["code_sha256"],
+            case_id=case["case_id"])
+    return sampling, plan, fingerprints, estimate, trace_bytes, reference, reference_provenance
+
+
+def validate_request(request_path):
+    request, base = load_request(request_path)
+    evaluation, inputs, domains, applied, beta, reduced, case = _prepareTarget(request, base)
+    sampling, _, _, estimate, trace_bytes, _, _ = _prepareSampling(request, base, evaluation, inputs, domains, reduced, beta, case)
+    _, preflight = _prepareSelection(request, base, inputs)
+    return {"status": "validated", "case_id": request["case_id"], "beta": beta, "resolved_method": sampling["method"],
             "mutable_sites": reduced.n_sites, "target_state_count": str(math.prod(map(len, domains))),
             "trace_memory_estimate_bytes": trace_bytes, "encoding": estimate,
             "residue_rules": applied, "selection_preflight": preflight,
@@ -152,8 +245,7 @@ def validate_request(request_path):
 def _checkpoint_schedule(sampling, evaluation):
     checkpoints = [n for n in evaluation["timing"]["checkpoints_post_warmup_observations_per_chain"]
                    if n <= sampling["draws"]]
-    use_checkpoints = sampling.get("checkpoint_policy", "final") == "first_qualified"
-    if not use_checkpoints:
+    if sampling.get("checkpoint_policy", "final") != "first_qualified":
         checkpoints = [sampling["draws"]]
     elif not checkpoints or checkpoints[-1] != sampling["draws"]:
         checkpoints.append(sampling["draws"])
@@ -220,13 +312,14 @@ def _sample_with_checkpoints(reduced, *, sampling, beta, anchor, selected_pairs,
             break
         if sampling.get("checkpoint_policy") == "first_qualified" and qualified and is_declared:
             break
-    if sampling["method"] == "encoded" and len(segments) > 1:
+    if sampling["method"] == "encoded":
         result.metadata["draws"] = result.states.shape[1]
-        for key in ("invalid_endpoint_count", "mh_rejection_count"):
-            result.metadata[key] = sum(segment.metadata[key] for segment in segments)
-        result.metadata["invalid_endpoints"] = [
-            [flag for segment in segments for flag in segment.metadata["invalid_endpoints"][chain]]
-            for chain in range(result.states.shape[0])]
+        if len(segments) > 1:
+            for key in ("invalid_endpoint_count", "mh_rejection_count"):
+                result.metadata[key] = sum(segment.metadata[key] for segment in segments)
+            result.metadata["invalid_endpoints"] = [
+                [flag for segment in segments for flag in segment.metadata["invalid_endpoints"][chain]]
+                for chain in range(result.states.shape[0])]
     result.metadata["checkpoint_segments"] = records
     result.metadata["segment_randomness"] = "Independent deterministic substreams; state continues across boundaries; only the first segment warms up"
     result.metadata["draws_per_chain"] = result.states.shape[1]
@@ -242,39 +335,11 @@ def run_workflow(request_path, output_path):
     is_reference = request.get("purpose") == "reference"
     request_hash = request.source_sha256
     resolve = lambda name: (base / request[name]).resolve()
-    evaluation, inputs, domains, residue_rules, beta, reduced = _prepareTarget(request, base)
-    case = next(c for c in inputs.cases if c["case_id"] == request["case_id"])
-    expected_split = ("development" if case["case_id"] in evaluation["development_case_ids"] else
-                      "evaluation" if case["case_id"] in evaluation["evaluation_case_ids"] else None)
-    if expected_split != case["split"]:
-        raise ValueError("Case split is missing or inconsistent with the evaluation contract")
-    sampling = dict(request["sampling"])
-    code_hash = implementation_fingerprint()
-    evaluation_hash = evaluation.source_sha256
-    model_hash = inputs.config["archive"]["member_sha256"]
-    target_hash = _target_fingerprint(inputs, domains, beta)
-    comparison_context = _comparison_context(request, base)
-    plan = None
-    if sampling["method"] == "planner":
-        plan = choose_method(resolve("planner"), model_sha256=model_hash, evaluation_sha256=evaluation_hash,
-                             code_sha256=code_hash, case_kind=case["kind"], comparison_context_sha256=comparison_context)
-        sampling["method"] = plan["method"]
-        for key in ("backend", "penalty", "proposal_beta", "coefficient_scale", "quantization_step",
-                    "sweeps_per_draw", "warmup", "draws", "checkpoint_policy"):
-            if key in plan["sampling_parameters"]:
-                sampling[key] = plan["sampling_parameters"][key]
-            elif key in ("backend", "penalty", "proposal_beta", "coefficient_scale", "quantization_step"):
-                sampling.pop(key, None)
-    # Check traces before allocating. This is independent of encoded graph storage.
-    _validateTraceBudget(inputs, reduced, sampling)
-    reference = reference_provenance = None
-    if "reference_run" in request:
-        reference, reference_provenance = _reference(resolve("reference_run"), target_sha256=target_hash,
-            current_seeds={seed for _, seeds in _checkpoint_schedule(sampling, evaluation) for seed in seeds},
-            evaluation_sha256=evaluation_hash)
+    evaluation, inputs, domains, residue_rules, beta, reduced, case = _prepareTarget(request, base)
+    sampling, plan, fingerprints, encoded_report, _, reference, reference_provenance = _prepareSampling(
+        request, base, evaluation, inputs, domains, reduced, beta, case)
     selected_pairs = evaluation["selected_pair_observables"].get(case["case_id"], [])
     settings, preflight = _prepareSelection(request, base, inputs)
-    encoded_report = _encoding_estimate(reduced)
     prep_seconds = time.perf_counter() - start
     budget_key = "reference_seconds_per_case_max" if request.get("purpose") == "reference" else "measurement_seconds_per_condition"
     budget = evaluation["budget"][budget_key]
@@ -403,9 +468,7 @@ def run_workflow(request_path, output_path):
         status = "reference_qualified" if diagnostics["reference_qualification"]["qualified"] and not budget_exceeded else "reference_inadequate"
     manifest = {"schema_version": 1, "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "status": status, "purpose": request.get("purpose", "candidate_library"), "case": case,
-        "model_sha256": model_hash, "target_sha256": target_hash,
-        "evaluation_sha256": evaluation_hash, "code_sha256": code_hash, "request_sha256": request_hash,
-        "comparison_context_sha256": comparison_context,
+        **fingerprints, "request_sha256": request_hash,
         "source_provenance": inputs.provenance, "beta": beta, "precision": "float64",
         "method": sampling["method"], "sampling_parameters": {k: v for k, v in sampling.items() if k not in ("method", "seeds")},
         "seeds": sampling["seeds"], "sampler_metadata": result.metadata, "planner_decision": plan,

@@ -440,6 +440,15 @@ def _validateSampling(beta, seeds, draws, warmup, sweeps, backend):
     return betaValue, seedValues, _positiveInteger(draws, "draws"), _positiveInteger(warmup, "warmup", allowZero=True), _positiveInteger(sweeps, "sweeps_per_draw")
 
 
+def _checkTraceBudget(encodingBytes, chains, sites, draws, warmup, maxBytes):
+    outputBytes = chains * (draws + warmup) * (8 * sites + 11)
+    outputBytes += chains * warmup * (40 * sites + 128)
+    required = encodingBytes + outputBytes
+    if required > maxBytes:
+        raise EncodingBudgetError(f"encoding and complete trace need at least {required} bytes, exceeding {maxBytes}")
+    return required
+
+
 def sample_encoded(model, *, beta, seeds: Sequence[int], draws, warmup, sweeps_per_draw=1,
                    initial_states=None, backend="numpy", penalty=None, max_spins=2048,
                    max_edges=2000000, proposal_beta=None, coefficient_scale=1.0,
@@ -452,10 +461,7 @@ def sample_encoded(model, *, beta, seeds: Sequence[int], draws, warmup, sweeps_p
     encoded = _implementedEncoding(compile_ising(model, penalty, max_spins=max_spins, max_edges=max_edges, max_bytes=max_bytes), coefficient_scale, quantization_step)
     if backend == "thrml" and encoded.nSpins > 64:
         raise EncodingBudgetError("official THRML singleton compilation is limited to 64 spins by this adapter; use the named JAX simulator for larger logical graphs")
-    outputBytes = len(seeds) * (draws + warmup) * (8 * model.n_sites + 11)
-    outputBytes += len(seeds) * warmup * (40 * model.n_sites + 128)
-    if outputBytes + encoded.estimatedBytes > max_bytes:
-        raise EncodingBudgetError(f"encoding and complete trace need at least {outputBytes + encoded.estimatedBytes} bytes, exceeding {max_bytes}")
+    _checkTraceBudget(encoded.estimatedBytes, len(seeds), model.n_sites, draws, warmup, max_bytes)
     initialStates = _initialStates(model, encoded, seeds, initial_states)
     timings = {"encoding_initialization_seconds": time.perf_counter() - started, "compilation_seconds": 0.0}
     metadata = _samplingMetadata(encoded, beta, proposalBeta, seeds, draws, warmup, sweeps, backend)

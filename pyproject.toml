@@ -19,6 +19,8 @@ research = [
   "scikit-learn==1.9.1",
 ]
 
+discovery = ["rdkit==2025.9.6", "scipy==1.18.1", "scikit-learn==1.9.1"]
+
 [project.urls]
 Repository = "https://github.com/neilhuang007/proteinwork"
 
@@ -29,5 +31,11 @@ proteinwork = "proteinwork.__main__:main"
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools.packages.find]
-include = ["proteinwork*"]
+[tool.setuptools]
+packages = ["proteinwork", "proteinwork.evaluation", "proteinwork.study_data"]
+
+[tool.setuptools.package-dir]
+"proteinwork.study_data" = "configs"
+
+[tool.setuptools.package-data]
+"proteinwork.study_data" = ["cm_decision_study.json"]

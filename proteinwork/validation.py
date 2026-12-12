@@ -146,7 +146,7 @@ def load_request(path: str | Path) -> tuple[dict, Path]:
             integer(sampling[key], key, 1)
     for key in ("penalty", "proposal_beta", "coefficient_scale", "quantization_step"):
         if key in sampling:
-            positive(sampling[key], key)
+            positive(sampling[key], key, allow_zero=key == "penalty")
     if sampling["method"] == "direct" and set(sampling) & {
             "backend", "penalty", "proposal_beta", "coefficient_scale", "quantization_step"}:
         raise ValueError("Encoded proposal settings cannot be attached to the direct sampler")
@@ -196,6 +196,14 @@ def load_evaluation(path):
         if len(set(values)) != 4 or any(set(values) & prior for prior in seed_sets):
             raise ValueError("Evaluation seed groups must be internally unique and disjoint")
         seed_sets.append(set(values))
+    kernel = value["exact_kernel_checks"]
+    kernel_keys = {"maximum_row_sum_error", "minimum_transition_probability", "maximum_stationarity_error", "note"}
+    keys(kernel, kernel_keys, kernel_keys, "exact kernel checks")
+    for name in ("maximum_row_sum_error", "maximum_stationarity_error"):
+        positive(kernel[name], name, allow_zero=True)
+    minimum = kernel["minimum_transition_probability"]
+    if type(minimum) not in (int, float) or not math.isfinite(minimum) or minimum > 0:
+        raise ValueError("minimum_transition_probability must be a finite nonpositive roundoff tolerance")
     target_keys = {"exact_case_total_variation_max", "single_site_probability_absolute_error_max",
                    "selected_pair_probability_absolute_error_max", "energy_mean_error_in_reference_standard_deviations_max",
                    "hamming_mean_error_in_reference_standard_deviations_max", "rank_normalized_split_rhat_max_exclusive",

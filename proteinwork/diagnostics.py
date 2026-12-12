@@ -57,74 +57,97 @@ def _observable_pass(summary, targets, reference=False):
 def _indicator_mcse(values, constant):
     if constant:
         return 0.0
-    if np.all(values == values.flat[0]) or values.shape[1] < 4:
+    if values.shape[1] < 4 or np.all(values == values[:, :1]):
         return None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
-        return _finite(array_stats.mcse(values.astype(float), method="mean"))
+        mcse = array_stats.mcse(values.astype(float), method="mean")
+    mcse = _finite(mcse) if mcse is not None else None
+    return mcse if mcse is not None and mcse > 0 else None
 
 
 def diagnose(model, result, *, beta, anchor: str, selected_pairs, evaluation: dict,
              reference: dict | None = None, exact_max_states=4096) -> dict:
     target_count = math.prod(len(d) for d in model.domains)
-    full = model.expand(result.states)
+    states = np.asarray(result.states)
+    if states.ndim < 1 or states.shape[-1] != model.n_sites:
+        raise ValueError(f"States must end in a dimension of length {model.n_sites}")
+    if states.dtype.kind not in "iu" or (states.size and (states.min() < 0 or states.max() >= model.q)):
+        raise ValueError("States must contain integer tokens inside the alphabet")
     anchor_tokens = model.source.encode(anchor)
-    hamming = np.count_nonzero(full != anchor_tokens, axis=-1)
-    exact_states = exact_probs = exact_energies = exact_hamming = None
+    fixed = model.fixed_state != -1
+    fixed_hamming = np.count_nonzero(model.fixed_state[fixed] != anchor_tokens[fixed])
+    active_anchor = anchor_tokens[list(model.original_indices)]
+    hamming = fixed_hamming + np.count_nonzero(states != active_anchor, axis=-1)
+    exact_states = exact_probs = exact_energies = exact_hamming = exact_mass = None
     if target_count <= exact_max_states:
         exact_states, exact_probs = enumerate_target(model, beta, max_states=exact_max_states)
         exact_energies = np.asarray(model.energy(exact_states))
-        exact_hamming = np.count_nonzero(model.expand(exact_states) != anchor_tokens, axis=-1)
+        exact_hamming = fixed_hamming + np.count_nonzero(exact_states != active_anchor, axis=-1)
+        exact_mass = float(exact_probs.sum())
     all_domains = [(int(t),) for t in model.fixed_state]
-    for i, original in enumerate(model.original_indices):
-        all_domains[original] = model.domains[i]
-    distance_proven = all(len(d) == 1 or int(anchor_tokens[i]) not in d
-                          for i, d in enumerate(all_domains))
+    active_columns = {site: col for col, site in enumerate(model.original_indices)}
+    for site, col in active_columns.items():
+        all_domains[site] = model.domains[col]
+    distance_proven = all(len(domain) == 1 or token not in domain
+                          for token, domain in zip(active_anchor, model.domains))
     energy_proven = (exact_energies is not None and np.all(exact_energies == exact_energies[0]))
     observables = {
         "energy": summarize_observable(result.energies,
                  proven_value=float(exact_energies[0]) if energy_proven else None),
         "hamming": summarize_observable(hamming,
-                 proven_value=float(sum(int(anchor_tokens[i]) not in d for i, d in enumerate(all_domains)))
-                 if distance_proven else None)}
+                 proven_value=float(fixed_hamming + sum(token not in domain
+                     for token, domain in zip(active_anchor, model.domains))) if distance_proven else None)}
     targets = evaluation["sampling_accuracy_targets"]
     checks = {f"{name}_diagnostics": _observable_pass(summary, targets)
               for name, summary in observables.items()}
-    exact_full = model.expand(exact_states) if exact_states is not None else None
+
+    def indicator(samples, active_terms):
+        (column, token), *remaining = active_terms
+        values = samples[..., column] == token
+        for column, token in remaining:
+            values &= samples[..., column] == token
+        return values
+
+    def frequency_stats(site_tokens, constant):
+        active_terms = [(active_columns[site], token) for site, token in site_tokens
+                        if site in active_columns]
+        if active_terms:
+            values = indicator(states, active_terms)
+            probability, mcse = float(values.mean()), _indicator_mcse(values, constant)
+        else:
+            probability, mcse = 1.0, 0.0
+        stats = {"probability": probability, "mcse": mcse, "target_constant": constant}
+        if exact_states is not None:
+            stats["reference_probability"] = (float(exact_probs[indicator(exact_states, active_terms)].sum())
+                                              if active_terms else exact_mass)
+        return stats
+
     frequencies = []
     for site, domain in enumerate(all_domains):
         for token in domain:
-            values = full[..., site] == token
-            row = {"key": f"site:{site}:{token}", "kind": "site", "model_indices": [site],
-                   "symbols": model.alphabet[token], "probability": float(values.mean()),
-                   "mcse": _indicator_mcse(values, len(domain) == 1),
-                   "target_constant": len(domain) == 1}
-            if exact_full is not None:
-                row["reference_probability"] = float(exact_probs[exact_full[:, site] == token].sum())
-            frequencies.append(row)
+            frequencies.append({"key": f"site:{site}:{token}", "kind": "site", "model_indices": [site],
+                                "symbols": model.alphabet[token],
+                                **frequency_stats(((site, token),), len(domain) == 1)})
     seen = set()
     for pair in selected_pairs:
         if (not isinstance(pair, (list, tuple)) or len(pair) != 2
-                or any(type(i) is not int or not 0 <= i < full.shape[-1] for i in pair)
+                or any(type(i) is not int or not 0 <= i < len(all_domains) for i in pair)
                 or pair[0] >= pair[1] or tuple(pair) in seen):
             raise ValueError("Selected pair indices must be unique ordered model index pairs")
         seen.add(tuple(pair))
         i, j = pair
         for a in all_domains[i]:
             for b in all_domains[j]:
-                values = (full[..., i] == a) & (full[..., j] == b)
                 constant = len(all_domains[i]) == len(all_domains[j]) == 1
-                row = {"key": f"pair:{i}:{j}:{a}:{b}", "kind": "pair", "model_indices": [i, j],
-                       "symbols": model.alphabet[a] + model.alphabet[b], "probability": float(values.mean()),
-                       "mcse": _indicator_mcse(values, constant), "target_constant": constant}
-                if exact_full is not None:
-                    row["reference_probability"] = float(exact_probs[(exact_full[:, i] == a) & (exact_full[:, j] == b)].sum())
-                frequencies.append(row)
+                frequencies.append({"key": f"pair:{i}:{j}:{a}:{b}", "kind": "pair", "model_indices": [i, j],
+                                    "symbols": model.alphabet[a] + model.alphabet[b],
+                                    **frequency_stats(((i, a), (j, b)), constant)})
     comparison = {"kind": "exact" if exact_states is not None else "unavailable"}
     if exact_states is not None:
         lookup = {tuple(state): i for i, state in enumerate(exact_states)}
         counts = np.zeros(len(exact_states))
-        for row in result.states.reshape(result.states.shape[0] * result.states.shape[1], model.n_sites):
+        for row in states.reshape(states.shape[0] * states.shape[1], model.n_sites):
             counts[lookup[tuple(row)]] += 1
         empirical = counts / counts.sum()
         comparison["total_variation"] = float(np.abs(empirical - exact_probs).sum() / 2)

@@ -23,9 +23,9 @@ uv pip check --python .venv-pilots/Scripts/python.exe
 & ./.venv-pilots/Scripts/python.exe -m proteinwork verify output/my_cm_library
 ```
 
-The model archive must already be cached with the pinned hash. If needed, run `scripts/inspect_benchmark.py --download` as described in the main README. Production runs never silently replace or download changed model parameters. Every run needs a new output directory.
+The model archive must already be cached with the pinned hash. If needed, run `python scripts/inspect_benchmark.py --fetch-only` as described in the main README. Production runs never silently replace or download changed model parameters. Every run needs a new output directory.
 
-`cm_library_thrml.json` uses the optimized direct sampler to explore all 88 mutable positions, then uses actual THRML to optimize the candidate batch. `cm_library.json` uses SciPy MILP for the batch instead. `cm_exact_direct.json` and `cm_exact_thrml.json` compare the direct and corrected encoded sequence samplers against an exactly enumerable conditional target. These small conditional cases validate the sampler; the broad cases exercise library generation.
+`cm_library_thrml.json` uses the optimized direct sampler to explore all 88 mutable positions, then uses actual THRML to optimize the candidate batch. `cm_library.json` uses SciPy MILP for the batch instead. `cm_exact_direct.json` and `cm_exact_thrml.json` compare the direct and corrected encoded sequence samplers against an exactly enumerable conditional target. These small conditional cases validate the sampler; the broad cases exercise library generation. Before sampling, `python -m proteinwork kernel --request configs/cm_exact_thrml.json` enumerates the mathematical observation kernel and computes target probabilities from original, expanded-state energies. It uses the request's actual sweep count and surrogate settings, checks stationarity, and requires detailed balance for the corrected encoded method only. The maximum is 128 categorical states, and encoded proposals additionally require at most 256 binary words; larger requests are refused rather than approximated. The reported worst-start one-observation TV describes mixing of the mathematical kernel, not accuracy of a backend trace.
 
 ## Input contract
 
@@ -89,11 +89,11 @@ To append a later round, supply `--existing data/assays/round1.csv` and a new ou
 
 | Stage | Optimization and correctness boundary |
 | --- | --- |
-| Loading | Dense NumPy arrays and one pass over parameter records; source hashes and complete coverage remain mandatory |
+| Loading | Buffer the compressed parameter stream, validate upper-triangle keys once and mirror complete coupling blocks. Archive/member pins, forbidden fields and full coverage are unchanged. |
 | Conditioning | Exact fixed site elimination reduces positions, pair blocks and encoded spins; original energy tests guard equivalence |
 | Direct sampling | JAX scan, four chain batching, cached conditional fields and periodic refresh; complete coupled sites are never updated as independent variables |
 | Encoded sampling | Fixed sites and forbidden categories consume no spins; actual realized coefficients determine the correction; rounding and scale changes cannot change the target silently |
-| Diagnostics | Reuse the same trace and exact target; rare unobserved indicators retain unknown uncertainty instead of false precision |
+| Diagnostics | Compute distance and frequencies from variable-site draws plus fixed-site contributions. An indicator that never changes within any chain retains unknown Monte Carlo standard error (MCSE), even if chains are stuck at different values. |
 | Scoring | Score distinct full sequences once and verify repeated observations through the inverse map |
 | Assay prediction | Reuse scikit learn, bounded training allocation and chunks of candidate features; no fitting to evaluation labels |
 | Batch selection | Deterministic utility shortlist with an explicit pool cap, sparse MILP constraints, THRML coefficient normalization and a measured greedy baseline |
@@ -106,7 +106,9 @@ The pool cap is a declared approximation to the full selection search. MILP opti
 
 Reference runs now skip candidate materialization and batch selection. They require `purpose=reference`, direct sampling, `batch_size=0`, the model score objective, no assays, no supplied reference and no exploratory export. All raw observations, original score verification, residue checks, diagnostics and hashes remain. Candidate CSV and worksheet files contain headers only, FASTA files are empty, and `selection.json` records `not_applicable_reference`. The manifest's `unique_candidates` still counts distinct observed sequences; `candidate_pool_materialized=false` explains why there are no candidate pool rows. Reference checkpoints stop only when the stricter reference qualification passes. Their checkpoint records identify `qualification_goal=reference`.
 
-`trace.npz` and `trace.csv.gz` contain every retained observation, including rejections. `sampler_event` has the semantics declared by its sampler: Gibbs endpoint movement for direct sampling and MH acceptance for encoded sampling. A valid encoded self proposal can be accepted. The CSV additionally records actual movement between consecutive observations.
+`trace.npz` and `trace.csv.gz` contain every retained observation, including rejections. `sampler_event` has the semantics declared by its sampler: Gibbs endpoint movement for direct sampling and MH acceptance for encoded sampling. A valid encoded self proposal can be accepted. The CSV additionally records actual movement between consecutive observations. In a checkpointed run, the manifest retains first-segment warmup, every segment's seeds and, for encoded runs, per-chain invalid endpoints and rejection counts across the whole trace. Earlier multi-segment manifests described only their last segment in these metadata fields; their raw traces retain all segments.
+
+Following [Vehtari et al.](https://doi.org/10.1214/20-BA1221), the workflow separates chain diagnostics from precision for the quantities being estimated. Only an indicator constant by construction has a known zero MCSE. Replaying diagnostics on the archived 4 × 32,768-draw reference avoided a 96 MiB expanded state array while reproducing the saved diagnostics, including its failure to qualify. This is an avoided allocation during diagnosis, not a peak-memory measurement for the whole workflow.
 
 `candidate_pool.csv` contains candidate scores and exclusions. `candidates.csv` and both FASTA files contain only the admitted library. An insufficient pool or impossible batch produces a shortfall status and an empty library. Equilibrium qualification never implies that every possible rare sequence has appeared. `selection.json` explains the objective, finite pool, constraints, assay model, optimizer and incumbent source.
 
@@ -114,6 +116,6 @@ Reference runs now skip candidate materialization and batch selection. They requ
 
 ## Comparisons, planning and hardware
 
-Use `proteinwork compare --runs RUN1 RUN2 --output comparison.json` for matched targets, rules, code, hardware and selection settings. Runs without qualified checkpoints remain in the comparison without successful timing ratios. Use `proteinwork freeze-plan --runs DEV_RUN1 DEV_RUN2 --output plan.json` to freeze eligible development choices. Evaluation runs cannot train it. A negative result, including direct sampling winning, is retained.
+Use `proteinwork compare --runs RUN1 RUN2 --output comparison.json` for matched targets, rules, code, hardware and selection settings. Runs without qualified checkpoints remain in the comparison without successful timing ratios. Use `proteinwork freeze-plan --runs DEV_RUN1 DEV_RUN2 --output plan.json` to freeze eligible development choices. Evaluation runs cannot train it. Both `validate` and `run` resolve the frozen plan before checking the selected method's resource limits, so old plans should be regenerated from current development evidence. A supplied broad reference must also qualify under the same implementation for the same case and observables, with disjoint seeds including checkpoint substreams. A negative result, including direct sampling winning, is retained.
 
 Physical Extropic execution requires an identified device, supported topology, coefficient ranges, quantization, update order, initialization and authenticated runtime. The present code records logical resource needs and exact simulated behavior. It does not treat a dense Ising matrix as an embedded device program. Current source evidence and the access distinction are documented in [the Extropic engineering review](research/extropic_engineering_2026_10_23.md).

@@ -261,6 +261,7 @@ def parse_parameters(stream: BinaryIO, *, positions: int, alphabet: str,
     couplings = np.zeros((positions, positions, q, q), dtype=np.float64)
     seenFields = np.zeros_like(fields, dtype=bool)
     seenPairs = np.zeros((positions * (positions - 1) // 2, q, q), dtype=bool)
+    pairOffsets = [site * (2 * positions - site - 1) // 2 - site - 1 for site in range(positions)]
     symbolIndex = {symbol.encode("ascii"): token for token, symbol in enumerate(alphabet)}
     digest, byteCount = hashlib.sha256(), 0
     for lineNumber, raw in enumerate(stream, 1):
@@ -277,16 +278,18 @@ def parse_parameters(stream: BinaryIO, *, positions: int, alphabet: str,
             seenFields[site, symbol], fields[site, symbol] = True, value
             continue
         second, secondSymbol = other
-        pair = site * (2 * positions - site - 1) // 2 + second - site - 1
+        pair = pairOffsets[site] + second
         if seenPairs[pair, symbol, secondSymbol]:
             raise ValueError(f"Duplicate coupling key at line {lineNumber}")
         seenPairs[pair, symbol, secondSymbol] = True
         couplings[site, second, symbol, secondSymbol] = value
-        couplings[second, site, secondSymbol, symbol] = value
     if not np.all(seenFields) or not np.all(seenPairs):
         raise ValueError("Incomplete parameter key coverage")
-    _checkPin(digest.hexdigest(), byteCount, expected_sha256, expected_bytes)
-    return PottsModel(alphabet, fields, couplings, {"sha256": digest.hexdigest(), "bytes": byteCount,
+    memberHash = digest.hexdigest()
+    _checkPin(memberHash, byteCount, expected_sha256, expected_bytes)
+    for site in range(positions - 1):
+        couplings[site + 1:, site] = couplings[site, site + 1:].transpose(0, 2, 1)
+    return PottsModel(alphabet, fields, couplings, {"sha256": memberHash, "bytes": byteCount,
                      "field_records": int(seenFields.size), "coupling_records": int(seenPairs.size)})
 
 
@@ -466,16 +469,19 @@ def load_benchmark(config_path) -> BenchmarkInputs:
     _checkPin(hashlib.sha256(archiveData).hexdigest(), len(archiveData), archiveConfig["sha256"], archiveConfig["bytes"])
     with zipfile.ZipFile(io.BytesIO(archiveData)) as archive:
         names = archive.namelist()
-        required = {archiveConfig["member"], referenceConfig["archive_member"], config["finite_score_fixture"]["archive_member"]}
+        parameterMember, naturalMember = archiveConfig["member"], referenceConfig["archive_member"]
+        fixtureConfig = config["finite_score_fixture"]
+        fixtureMember = fixtureConfig["archive_member"]
+        required = {parameterMember, naturalMember, fixtureMember}
         if any(names.count(name) != 1 for name in required):
             raise ValueError("Required archive members must be present exactly once")
-        with archive.open(archiveConfig["member"]) as stream:
+        with io.BufferedReader(archive.open(parameterMember)) as stream:
             model = parse_parameters(stream, positions=config["model"]["positions"], alphabet=config["model"]["alphabet"],
                                      expected_sha256=archiveConfig["member_sha256"], expected_bytes=archiveConfig["member_bytes"])
-        natural = _parseFasta(archive.read(referenceConfig["archive_member"]))
+        natural = _parseFasta(archive.read(naturalMember))
         anchor = natural[referenceConfig["archive_header"]]
-        finiteRecords = _parseFasta(archive.read(config["finite_score_fixture"]["archive_member"]))
-        fixture = finiteRecords[config["finite_score_fixture"]["archive_header"]]
+        finiteRecords = natural if fixtureMember == naturalMember else _parseFasta(archive.read(fixtureMember))
+        fixture = finiteRecords[fixtureConfig["archive_header"]]
     model.encode(anchor)
     if anchor != reference["aligned_sequence"] or reference["uniprot_accession"] != referenceConfig["uniprot_accession"] or reference["organism"]["taxonId"] != referenceConfig["taxon_id"]:
         raise ValueError("Coordinate anchor or accession provenance disagrees with the frozen reference")
