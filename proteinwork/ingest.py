@@ -9,7 +9,7 @@ from itertools import islice
 import math
 from pathlib import Path
 
-from .validation import digest, read_json, save_json
+from .validation import digest, save_json
 from .evidence import verify_run
 
 

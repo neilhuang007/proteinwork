@@ -1,7 +1,6 @@
 """Scientific failure modes and complete workflow contracts."""
 
 import csv
-import json
 import shutil
 import time
 from pathlib import Path
@@ -17,7 +16,7 @@ from proteinwork.direct import SamplingResult, sample_direct
 from proteinwork.ingest import ASSAY_FIELDS, ingest_measurements
 from proteinwork.model import PottsModel, restrict_model
 from proteinwork.planner import freeze_plan
-from proteinwork.validation import apply_residue_requests, digest, load_request, read_json, save_json
+from proteinwork.validation import apply_residue_requests, load_request, read_json, save_json
 from proteinwork.workflow import _runtime, _sample_with_checkpoints, run_workflow, verify_run
 
 

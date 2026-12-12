@@ -12,12 +12,13 @@ from .validation import digest, load_evaluation, load_request, save_json
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Validate, sample and select protein candidate libraries")
+    parser = argparse.ArgumentParser(description="Audit protein datasets, verify evidence and run sampling studies")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("run", "_run"):
-        command = commands.add_parser(name, help="Execute a research request" if name == "run" else argparse.SUPPRESS)
-        command.add_argument("--request", type=Path, required=True)
-        command.add_argument("--output", type=Path, required=True)
+    # Only the deadline enforcing parent process needs the internal command.
+    run_name = "_run" if sys.argv[1:2] == ["_run"] else "run"
+    command = commands.add_parser(run_name, help="Execute a research request")
+    command.add_argument("--request", type=Path, required=True)
+    command.add_argument("--output", type=Path, required=True)
     validate = commands.add_parser("validate", help="Validate a complete request before sampling")
     validate.add_argument("--request", type=Path, required=True)
     audit = commands.add_parser("audit", help="Check existing FASTA or CSV collections for exact overlap")

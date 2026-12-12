@@ -105,6 +105,15 @@ def _read_artifacts(directory, manifest):
 
 
 def _check_metadata(manifest, documents):
+    diagnostics = documents["diagnostics.json"]
+    status = diagnostics["status"]
+    checks = diagnostics["checks"]
+    if (status not in {"accuracy_passed", "accuracy_not_reached"}
+            or not isinstance(checks, dict) or any(type(value) is not bool for value in checks.values())
+            or (status == "accuracy_passed" and (not checks or not all(checks.values())))):
+        raise ValueError("Invalid or contradictory diagnostic results")
+    if type(manifest["budget_exceeded"]) is not bool:
+        raise ValueError("Expected a boolean budget flag")
     checkpoints = documents["checkpoints.json"]
     records = checkpoints["records"]
     metadata = manifest["sampler_metadata"]
@@ -124,6 +133,8 @@ def _check_metadata(manifest, documents):
     if len(manifest["seeds"]) != evaluation["chains_per_condition"]:
         raise ValueError("Unexpected number of chains")
     planned = evaluation["timing"]["checkpoints_post_warmup_observations_per_chain"]
+    if checkpoints["policy"] not in {"first_qualified", "final"}:
+        raise ValueError("Unknown checkpoint policy")
     if checkpoints["policy"] == "first_qualified":
         expected = [n for n in planned if n < metadata["draws_per_chain"]]
         if [r["draws_per_chain"] for r in records[:-1]] != expected:

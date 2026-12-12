@@ -23,7 +23,7 @@ from .direct import SamplingResult, sample_direct
 from .model import benchmark_domains, load_benchmark, restrict_model
 from .planner import choose_method
 from .validation import (apply_residue_requests, digest, load_evaluation, load_request, object_digest,
-                         read_json, save_json)
+                         save_json)
 
 
 def implementation_fingerprint():

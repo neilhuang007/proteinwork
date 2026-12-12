@@ -74,6 +74,16 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(member=name), self.assertRaises(ValueError):
                 verify_run(self.run)
 
+    def test_passing_status_requires_successful_checks_even_after_rehashing(self):
+        path = self.run / "diagnostics.json"
+        diagnostics = read_json(path)
+        diagnostics["checks"]["energy_diagnostics"] = False
+        save_json(path, diagnostics)
+        self.manifest["artifacts"]["diagnostics.json"] = digest(path)
+        save_json(self.path, self.manifest)
+        with self.assertRaisesRegex(ValueError, "contradictory"):
+            verify_run(self.run)
+
     def test_metadata_must_match_hashed_evidence(self):
         for key, value in (("raw_observations", 0), ("warmup_in_trace", True),
                            ("elapsed_seconds", 1), ("seeds", [1, 2, 3, 4])):
