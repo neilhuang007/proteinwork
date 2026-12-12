@@ -26,6 +26,9 @@ class ComparisonTests(unittest.TestCase):
         profile["elapsed_before_final_manifest_seconds"] = seconds
         diagnostics = read_json(directory / "diagnostics.json")
         diagnostics["status"] = "accuracy_passed" if passed else "accuracy_not_reached"
+        if not passed:
+            diagnostics["checks"]["elapsed_budget"] = False
+            manifest.update(status="exploratory_library", qualified_checkpoint_elapsed_seconds=None)
         for file, data in (("profile.json", profile), ("checkpoints.json", checkpoints),
                            ("diagnostics.json", diagnostics)):
             save_json(directory / file, data)

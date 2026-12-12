@@ -83,6 +83,15 @@ def digest(path: str | Path) -> str:
     return hasher.hexdigest()
 
 
+def checked_digest(path: Path, before) -> str:
+    """Fingerprint an input and check that it stayed stable since reading began."""
+    file_hash = digest(path)
+    after = path.stat()
+    if (before.st_size, before.st_mtime_ns, before.st_ino) != (after.st_size, after.st_mtime_ns, after.st_ino):
+        raise ValueError("Input file changed while being read")
+    return file_hash
+
+
 def object_digest(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"),
                                      allow_nan=False).encode()).hexdigest()

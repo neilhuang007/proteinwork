@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from zipfile import BadZipFile
+import zlib
 
 import numpy as np
 
@@ -104,14 +105,34 @@ def _read_artifacts(directory, manifest):
     return documents
 
 
-def _check_metadata(manifest, documents):
-    diagnostics = documents["diagnostics.json"]
-    status = diagnostics["status"]
-    checks = diagnostics["checks"]
+def _check_diagnosis(status, checks):
     if (status not in {"accuracy_passed", "accuracy_not_reached"}
             or not isinstance(checks, dict) or any(type(value) is not bool for value in checks.values())
-            or (status == "accuracy_passed" and (not checks or not all(checks.values())))):
+            or (status == "accuracy_passed") != (bool(checks) and all(checks.values()))):
         raise ValueError("Invalid or contradictory diagnostic results")
+
+
+def _check_outcome(manifest, diagnostics, records):
+    status, checks = diagnostics["status"], diagnostics["checks"]
+    _check_diagnosis(status, checks)
+    final = records[-1]
+    # An overrun during export can add one failure after checkpoints were saved.
+    overrun = (manifest["budget_exceeded"] and checks.get("elapsed_budget") is False
+               and not manifest.get("first_time_to_accuracy_established"))
+    for record in records:
+        recorded = record["checks"]
+        if record is final and overrun and recorded.get("elapsed_budget") is False:
+            # Older writers shared the mutable checks with the last checkpoint.
+            recorded = {k: v for k, v in recorded.items() if k != "elapsed_budget"}
+        _check_diagnosis(record["status"], recorded)
+    expected = {**final["checks"], "elapsed_budget": False} if overrun else final["checks"]
+    if (checks != expected or (not overrun and status != final["status"])
+            or (manifest["status"] == "qualified_library" and status != "accuracy_passed")
+            or (manifest.get("first_time_to_accuracy_established") and status != "accuracy_passed")):
+        raise ValueError("Final diagnostics contradict the checkpoint or manifest")
+
+
+def _check_metadata(manifest, documents):
     if type(manifest["budget_exceeded"]) is not bool:
         raise ValueError("Expected a boolean budget flag")
     checkpoints = documents["checkpoints.json"]
@@ -122,6 +143,7 @@ def _check_metadata(manifest, documents):
             or records[0]["segment_seeds"] != manifest["seeds"]
             or records[-1]["draws_per_chain"] != metadata["draws_per_chain"]):
         raise ValueError("Checkpoint records disagree with the manifest")
+    _check_outcome(manifest, documents["diagnostics.json"], records)
     evaluation = documents["evaluation.json"]
     case = manifest["case"]
     if (case["split"] not in ("development", "evaluation")
@@ -171,7 +193,7 @@ def load_evidence(directory: str | Path) -> RunEvidence:
         _check_metadata(manifest, documents)
         summary = _trace_summary(directory / "trace.npz", manifest)
         return RunEvidence(manifest, documents["diagnostics.json"], summary)
-    except (BadZipFile, KeyError, IndexError, TypeError, AttributeError, EOFError) as error:
+    except (BadZipFile, zlib.error, KeyError, IndexError, TypeError, AttributeError, EOFError) as error:
         raise ValueError(f"Invalid run evidence in {directory}") from error
 
 

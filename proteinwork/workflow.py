@@ -209,7 +209,7 @@ def _sample_with_checkpoints(reduced, *, sampling, beta, anchor, selected_pairs,
         qualified = (diagnosis["reference_qualification"]["qualified"] if qualification_goal == "reference"
                      else diagnosis["status"] == "accuracy_passed")
         records.append({"draws_per_chain": endpoint, "segment_seeds": seeds,
-                        "status": diagnosis["status"], "checks": diagnosis["checks"],
+                        "status": diagnosis["status"], "checks": diagnosis["checks"].copy(),
                         "qualification_goal": qualification_goal, "qualified": qualified,
                         "elapsed_through_diagnostics_seconds": time.perf_counter() - started,
                         "predeclared_checkpoint": is_declared})

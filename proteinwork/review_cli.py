@@ -17,8 +17,8 @@ def add_review_commands(commands):
     evaluate.add_argument("--cohort", help="Optional column for reporting test subsets")
     evaluate.add_argument("--identifier", default="id")
     evaluate.add_argument("--split", default="split")
-    evaluate.add_argument("--draws", type=int, default=4000)
-    evaluate.add_argument("--seed", type=int, default=42)
+    evaluate.add_argument("--draws", type=int)
+    evaluate.add_argument("--seed", type=int)
     audit = commands.add_parser("audit", help="Check existing FASTA or CSV collections for exact overlap")
     audit.add_argument("datasets", metavar="INPUT", nargs="+", help="NAME=PATH entries or one CSV with --group-by")
     audit.add_argument("--group-by", help="Compare groups within one CSV file")
@@ -47,8 +47,8 @@ def _evaluate(args):
 
     fields = Columns(observed=args.observed, predicted=args.predicted, baseline=args.baseline,
                      cluster=args.cluster, cohort=args.cohort, identifier=args.identifier, split=args.split)
-    study = evaluate_predictions(args.table, columns=fields, task=args.task, title=args.title,
-                                 draws=args.draws, seed=args.seed)
+    controls = {k: v for k, v in (("draws", args.draws), ("seed", args.seed)) if v is not None}
+    study = evaluate_predictions(args.table, columns=fields, task=args.task, title=args.title, **controls)
     page = write_report([study], args.output)
     print(json.dumps({"report": str(page), "metric": study["metric"], **study["overall"]},
                      indent=2, allow_nan=False))

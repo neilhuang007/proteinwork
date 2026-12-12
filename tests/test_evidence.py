@@ -99,3 +99,45 @@ class EvidenceTests(unittest.TestCase):
                 self.assertFalse(verify_run(self.run)["eligible_for_timing_comparison"])
                 plan = freeze_plan([self.run], self.root / f"{key}.json")
                 self.assertEqual(plan["choices"], {})
+
+    def replace_document(self, name, document):
+        save_json(self.run / name, document)
+        self.manifest["artifacts"][name] = digest(self.run / name)
+        save_json(self.path, self.manifest)
+
+    def test_failed_diagnostic_cannot_disagree_with_a_passing_checkpoint(self):
+        diagnostic = read_json(self.run / "diagnostics.json")
+        diagnostic["status"] = "accuracy_not_reached"
+        diagnostic["checks"]["energy_diagnostics"] = False
+        self.replace_document("diagnostics.json", diagnostic)
+        with self.assertRaisesRegex(ValueError, "contradict"):
+            verify_run(self.run)
+
+    def test_rehashed_checkpoints_must_pass_and_match_the_final_checks(self):
+        history = read_json(self.run / "checkpoints.json")
+        checks = history["records"][-1]["checks"]
+        self.manifest["sampler_metadata"]["checkpoint_segments"] = history["records"]
+        for value in (False, True):
+            checks["additional_check"] = value
+            self.replace_document("checkpoints.json", history)
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "contradict"):
+                verify_run(self.run)
+
+    def test_late_overrun_can_only_add_a_budget_failure(self):
+        self.manifest.update(budget_exceeded=True, first_time_to_accuracy_established=False,
+                             qualified_checkpoint_elapsed_seconds=None, budget_seconds=1,
+                             status="exploratory_library")
+        diagnostic = read_json(self.run / "diagnostics.json")
+        diagnostic["status"] = "accuracy_not_reached"
+        diagnostic["checks"]["elapsed_budget"] = False
+        self.replace_document("diagnostics.json", diagnostic)
+        self.assertFalse(verify_run(self.run)["eligible_for_timing_comparison"])
+        history = read_json(self.run / "checkpoints.json")
+        history["records"][-1]["checks"]["elapsed_budget"] = False
+        self.manifest["sampler_metadata"]["checkpoint_segments"] = history["records"]
+        self.replace_document("checkpoints.json", history)
+        self.assertFalse(verify_run(self.run)["eligible_for_timing_comparison"])
+        diagnostic["checks"]["energy_diagnostics"] = False
+        self.replace_document("diagnostics.json", diagnostic)
+        with self.assertRaisesRegex(ValueError, "contradict"):
+            verify_run(self.run)

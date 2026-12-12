@@ -79,6 +79,12 @@ class DatasetTests(unittest.TestCase):
             code = main()
         return code, output.getvalue()
 
+    def test_invalid_compressed_stream_returns_an_input_error(self):
+        self.csv.write_bytes(gzip.compress(b"header")[:10] + b"\x07" * 12)
+        status, output = self.invoke(f"survey={self.csv}")
+        self.assertEqual(status, 2)
+        self.assertEqual(output, "")
+
     def test_split_table_handles_interleaved_groups_and_repeats(self):
         path = self.root / "joint.csv"
         path.write_text("split,sequence\ntrain,AC\ntest,A.C\ntrain,ac\nvalidation,AX\n")

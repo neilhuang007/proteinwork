@@ -4,7 +4,7 @@ from dataclasses import fields
 from pathlib import Path
 
 from ..validation import integer, keys, read_json
-from .study import Columns, evaluate_predictions
+from .study import DEFAULT_DRAWS, DEFAULT_SEED, Columns, evaluate_predictions
 
 
 _REQUIRED = {"title", "table", "task"}
@@ -54,10 +54,11 @@ def evaluate_studies(path: str | Path) -> list[dict]:
     entries = config["studies"]
     if not isinstance(entries, list) or not entries:
         raise ValueError("A review requires at least one study")
+    draws, seed = config.get("draws", DEFAULT_DRAWS), config.get("seed", DEFAULT_SEED)
     results, titles = [], set()
     for index, entry in enumerate(entries, 1):
         try:
-            result = _evaluate(entry, path.parent, config.get("draws", 4000), config.get("seed", 42))
+            result = _evaluate(entry, path.parent, draws, seed)
             if result["title"] in titles:
                 raise ValueError("Study titles must be unique")
             titles.add(result["title"])

@@ -166,3 +166,27 @@ class PredictionReviewTests(unittest.TestCase):
         self.assertIn("Study 2", error.getvalue())
         self.assertIn("SHA256", error.getvalue())
         self.assertFalse(output.exists())
+
+    def test_html_preserves_labels_versions_and_original_column_names(self):
+        study = self.evaluate(columns=Columns(cohort="cohort"))
+        study["cohort_title"] = "Experiment"
+        study["cohorts"][0]["name"] = "Group_A"
+        study["cohorts"][1]["name"] = "Group A"
+        html = render_report([study])
+        for literal in ("Group_A", "Group A", "Proteinwork " + study["proteinwork_version"],
+                        "NumPy " + study["numpy_version"], "<code>id</code>",
+                        "<code>split</code>", "<code>cohort</code>"):
+            self.assertIn(literal, html)
+        study["cohorts"][0]["name"] = "All test records"
+        self.assertIn("Cohort · All test records", render_report([study]))
+
+    def test_corrupt_gzip_identifies_the_failing_study(self):
+        path = self.root / "corrupt.csv.gz"
+        path.write_bytes(gzip.compress(b"header")[:10] + b"\x07" * 12)
+        config = self.manifest({"title": "Trial", "task": "binary", "table": path.name})
+        with self.assertRaisesRegex(ValueError, "Study 1.*Malformed"):
+            evaluate_studies(config)
+
+    def test_default_manifest_controls_agree_with_python(self):
+        config = self.manifest({"title": "Trial", "task": "binary", "table": self.path.name})
+        self.assertEqual(evaluate_studies(config), [self.evaluate(title="Trial")])

@@ -8,12 +8,17 @@ from dataclasses import asdict, dataclass
 import gzip
 import math
 from pathlib import Path
+import zlib
 
 import numpy as np
 
 from .. import __version__
-from ..validation import digest, integer
+from ..validation import checked_digest, integer
 from .metrics import Observation, summarize as summarize_errors
+
+
+DEFAULT_DRAWS = 4000
+DEFAULT_SEED = 42
 
 
 @dataclass(frozen=True)
@@ -98,7 +103,7 @@ def _read(path, columns, task):
 
 
 def evaluate_predictions(path: str | Path, *, task: str, columns: Columns = Columns(),
-                         title: str = "Prediction study", draws: int = 4000, seed: int = 42) -> dict:
+                         title: str = "Prediction study", draws: int = DEFAULT_DRAWS, seed: int = DEFAULT_SEED) -> dict:
     """Compare test predictions to a baseline with a paired cluster bootstrap.
 
     Binary predictions must be probabilities. Regression inputs share one
@@ -114,12 +119,9 @@ def evaluate_predictions(path: str | Path, *, task: str, columns: Columns = Colu
     before = path.stat()
     try:
         training, testing = _read(path, columns, task)
-    except (csv.Error, EOFError, UnicodeError) as error:
+    except (csv.Error, EOFError, UnicodeError, zlib.error) as error:
         raise ValueError("Malformed prediction table") from error
-    file_hash = digest(path)
-    after = path.stat()
-    if (before.st_size, before.st_mtime_ns, before.st_ino) != (after.st_size, after.st_mtime_ns, after.st_ino):
-        raise ValueError("Input changed during evaluation")
+    file_hash = checked_digest(path, before)
     try:
         baseline = math.fsum(value / len(training) for value in training)
     except OverflowError as error:

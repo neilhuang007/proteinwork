@@ -11,11 +11,12 @@ from hashlib import sha256
 from itertools import combinations
 from pathlib import Path
 from typing import TextIO
+import zlib
 
 from Bio import SeqIO
 from Bio.Data import IUPACData
 
-from .validation import digest
+from .validation import checked_digest
 
 
 _ALPHABET = frozenset(IUPACData.extended_protein_letters)
@@ -97,14 +98,11 @@ def _read_file(path: Path, name: str, column: str | None, group_by: str | None):
     try:
         for index, (group, raw) in enumerate(_sequences(path, column, group_by), start=1):
             groups[group if group is not None else name].add(raw, index)
-    except (csv.Error, EOFError, UnicodeError) as error:
+    except (csv.Error, EOFError, UnicodeError, zlib.error) as error:
         raise ValueError("Malformed input stream") from error
     if not groups:
         raise ValueError("Dataset contains no records")
-    file_hash = digest(path)
-    after = path.stat()
-    if (before.st_size, before.st_mtime_ns, before.st_ino) != (after.st_size, after.st_mtime_ns, after.st_ino):
-        raise ValueError("Input file changed during the audit")
+    file_hash = checked_digest(path, before)
     return file_hash, groups
 
 

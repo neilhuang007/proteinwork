@@ -40,7 +40,8 @@ dd{font:normal 32px Georgia,serif;letter-spacing:-.03em;margin:2px 0}
 .row{padding:13px 0;border-top:1px solid var(--rule);font-variant-numeric:tabular-nums}
 .label,.axis>span:first-child{width:24%;overflow-wrap:anywhere}
 .label strong{display:block}
-.label span{font-size:13px;color:var(--muted)}
+.label>span{font-size:13px;color:var(--muted)}
+.cohort-name,h2,nav a{white-space:pre-wrap;overflow-wrap:anywhere}
 .track,.scale{flex:1;position:relative}
 .scale{display:flex;justify-content:space-between;font-size:11px}
 .track{height:28px;background:linear-gradient(90deg,#f4e8db 50%,#e0eee7 50%)}
@@ -80,10 +81,6 @@ def _signed(number):
     return f"{number:+.3f}" if abs(number) >= 0.0005 or number == 0 else f"{number:+.2g}"
 
 
-def _label(value):
-    return escape(value.replace("_", " "))
-
-
 def _plot_row(label, row, extent):
     gain = row["gain"]
     interval = row["interval_95"]
@@ -108,7 +105,10 @@ def _study(index, study):
     overall = study["overall"]
     columns = study["columns"]
     metric = escape(study["metric"])
-    rows = [("All test records", overall)] + [(_label(r["name"]), r) for r in study["cohorts"]]
+    rows = [("All test records", overall)]
+    for cohort_row in study["cohorts"]:
+        name = escape(cohort_row["name"])
+        rows.append((f'<span class="cohort-name">Cohort · {name}</span>', cohort_row))
     extent = max(abs(x) for _, row in rows for x in [row["gain"], *(row["interval_95"] or [])]) or 1
     chart = "".join(_plot_row(label, row, extent) for label, row in rows)
     table = "".join(
@@ -117,8 +117,12 @@ def _study(index, study):
         f"<td>{r['largest_cluster']/r['records']:.1%}</td></tr>" for name, r in rows)
     baseline = (f"Predictions from <code>{escape(columns['baseline'])}</code>"
                 if columns["baseline"] else f"Training mean of {study['training_mean']:.4g}")
+    column_details = " · ".join(
+        f"{escape(field.capitalize())} column <code>{escape(name)}</code>"
+        for field, name in columns.items() if name is not None
+    )
     heading = study.get("cohort_title", columns["cohort"])
-    cohort = f" · Grouped by {_label(heading)}" if heading else ""
+    cohort = f" · Grouped by {escape(heading)}" if heading else ""
     messages = {
         "model": "The full 95% interval favors the model on these test records.",
         "baseline": "The full 95% interval favors the baseline on these test records.",
@@ -145,7 +149,7 @@ def _study(index, study):
     <div><dt>Model error</dt><dd>{overall['model_loss']:.3f}</dd></div>
     <div><dt>Baseline error</dt><dd>{overall['baseline_loss']:.3f}</dd></div></dl>
     <p class="lead">{messages[overall['direction']]}</p>
-    <p class="note">Baseline · {baseline} &nbsp; / &nbsp; Resampling unit · {_label(study.get("cluster_title", columns["cluster"]))}</p>
+    <p class="note">Baseline · {baseline} &nbsp; / &nbsp; Resampling unit · {escape(study.get("cluster_title", columns["cluster"]))}</p>
     <div class="plot"><div class="axis"><span>Test cohort</span>
     <span class="scale"><span>Baseline better</span><span>Model better</span></span><span>Gain · 95% interval</span></div>
     {chart}</div>
@@ -156,8 +160,8 @@ def _study(index, study):
     </details>
     <details><summary>Study provenance</summary>
     <p>{study['training_records']:,} training records · {study['bootstrap_draws']:,} draws · Seed {study['seed']}</p>
-    <p>Observed column <code>{escape(columns['observed'])}</code> · Prediction column <code>{escape(columns['predicted'])}</code>
-    · Cluster column <code>{escape(columns['cluster'])}</code></p>
+    <p>Proteinwork {escape(study['proteinwork_version'])} · NumPy {escape(study['numpy_version'])}</p>
+    <p>{column_details}</p>
     <p>Input SHA256 <code>{escape(study['file_sha256'])}</code></p></details></article>"""
 
 
