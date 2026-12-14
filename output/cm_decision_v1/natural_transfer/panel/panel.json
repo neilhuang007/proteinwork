@@ -1,0 +1,65 @@
+{
+  "schema": "cm_blinded_panel_v1",
+  "status": "pending_measurements",
+  "protocol": {
+    "study_id": "cm_p1_hit_budget_v1",
+    "question": "On the same eligible pool, does the frozen CM classifier recover more distinct complementation hits per 24 assays than nearest-neighbor selection or random sampling?",
+    "endpoint": "Binary CM growth complementation under the Russ assay definition, not catalytic rate or native function.",
+    "model_sha256": "4c54f8876a709eb86d39b6ce54bd2fd129c4bf132bdb18fedb624a74c4f9a386",
+    "archive_sha256": "193c7dc912b394df12f0662fc6fde70d265567e7c9265b5106c3cec3d5746329",
+    "budget_per_policy": 24,
+    "seed": 51837,
+    "identity_threshold": 0.8,
+    "max_pool_size": 5000,
+    "eligibility": "Use the shipped classifier's existing in-domain rule. Exclude exact training sequences and candidates with >=80% aligned identity to any training sequence. In the natural transfer cohort exclude exact P1 duplicates; in an unmeasured pool also exclude all archived labeled natural and P1 sequences.",
+    "diversity": "Collapse duplicate sequences, then cluster eligible candidates by connected components at >=80% aligned identity (identical residues divided by positions where either sequence is non-gap). Use one seeded, label- and score-independent representative per component. Do not backfill by relaxing any rule.",
+    "policies": {
+      "model": "Highest frozen logistic complementation score.",
+      "nearest": "Highest difference between maximum aligned identity to a positive training example and maximum identity to a negative training example. Only the 804 original training labels are available to this comparator.",
+      "random": "One seeded uniform sample of representatives without replacement; also report the exact finite-pool random expectation and distribution when all retrospective labels are known."
+    },
+    "cohorts": {
+      "p1_holdout": "Primary retrospective analysis: 199 P1 designs outside the frozen training set. Their aggregate classifier metrics were already known; this is not a new blinded validation set.",
+      "natural_transfer": "Secondary transfer analysis: experimentally labeled natural homologs from the same publication and assay, never used to fit the P1 classifier. Do not pool cohorts or use this result to tune the decision rule.",
+      "published_unmeasured": "Separate pending panel: existing published lambda-one generated sequences. Their generating checkpoint used P1 feedback. No experimental outcomes are supplied."
+    },
+    "min_additional_hits_vs_nearest": 3,
+    "random_upper_quantile": 0.95,
+    "decision_rule": "Recommend a prospective comparison on P1-like designs only if model hits exceed nearest-policy hits by at least three AND strictly exceed the 95th percentile of random hit counts on the primary pool. Otherwise do not recommend model-first selection on this evidence. This practical hurdle is not a significance test versus nearest neighbors.",
+    "blinding": "Freeze all three selections before reading candidate outcomes. Measure overlapping specimens once; each policy receives its observed outcome. Use opaque specimen IDs, keep the coordinator key separate from the assessor worksheet, and require an assay ID and positive-call definition fixed before returning measurements. Do not impute missing outcomes.",
+    "sources": [
+      "https://doi.org/10.1126/science.aba3304",
+      "https://doi.org/10.1093/nar/gkaf832",
+      "https://doi.org/10.5281/zenodo.15115193"
+    ]
+  },
+  "provenance": {
+    "cohort": "natural_transfer",
+    "protocol_sha256": "13f693a9d5013263e2c36ee951ca5f466c37a2a9a6fb15280ea67d1d5f671276",
+    "model_sha256": "4c54f8876a709eb86d39b6ce54bd2fd129c4bf132bdb18fedb624a74c4f9a386",
+    "archive_sha256": "193c7dc912b394df12f0662fc6fde70d265567e7c9265b5106c3cec3d5746329",
+    "training_sequences": 804,
+    "input_records_sha256": "9855e3ecd257049406789512bb44165e3ba0f77aa970c94d2217edd7d7131fe8"
+  },
+  "assay_id": "Russ-CM-published-binary",
+  "positive_rule": "Use the published complementation label (functional_true = 1, functional_false = 0); do not reinterpret the endpoint.",
+  "counts": {
+    "input": 1130,
+    "known": 0,
+    "duplicate": 0,
+    "invalid": 0,
+    "unsupported_domain": 239,
+    "near_train": 215,
+    "eligible": 676,
+    "representatives": 524
+  },
+  "overlap": {
+    "union": 61,
+    "model_nearest": 8,
+    "model_random": 0,
+    "nearest_random": 3,
+    "all_three": 0
+  },
+  "coordinator_key_sha256": "8054b4aa8ba44a53cb944045149a46dcddb4142d5d9b96a5cb981928fb0f4ce1",
+  "metadata_sha256": "51c1f66f589f957cfeded5de05e601f741d0e86ed61229e5e634a2447f4b2d64"
+}

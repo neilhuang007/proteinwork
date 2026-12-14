@@ -29,7 +29,6 @@
     "partition_sum": 42.93997559065988,
     "probability_sum": 1.0
   },
-  "report_body_word_count_whitespace_delimited": 333,
   "candidate_model_audit": "docs/week01/cm_parameter_audit.json",
   "validation_limits": "Synthetic teaching implementation and read-only candidate-file audit. Full adabmDCA, thrml, biological-model scoring, sampling, and independent human reproduction were not performed.",
   "sha256": {
@@ -40,13 +39,6 @@
     "tests/test_week01_model_reading.py": "91e45caa3c26c94acea0ba8a518749fc6f6dd9df27469ad78d5ac5c69a335ae9",
     "docs/week01/test_run.log": "70c0a69bdae18394ba52730c69b3ba717257a8781e62d4e0e6854770caec0fe5",
     "docs/week01/exercise_run.log": "43d48f582878d6acdf98ef6050a8d8faa61a6f8d47dc2698dcf558b66be3806e",
-    "docs/week01/cm_parameter_audit.json": "662e71e6fd604d6e30116326afc897734999795adf7efc52a19507c84f46e23e",
-    "reports/week01_report.txt": "839b372c5320723da1a2eab114d8af4e659567ca4a4f6b1124d450c93e7c4d0f"
-  },
-  "report_revision": {
-    "reason": "User requested concise reports; scientific results unchanged",
-    "previous_word_count": 748,
-    "previous_sha256": "4d83232b9948b89d6f0ee61f443e4908c5eabf99b2c36dc5258df5afe78c6b66",
-    "scope": "Week1 validation snapshot; later work is recorded in docs/validation_summary.json"
+    "docs/week01/cm_parameter_audit.json": "662e71e6fd604d6e30116326afc897734999795adf7efc52a19507c84f46e23e"
   }
 }

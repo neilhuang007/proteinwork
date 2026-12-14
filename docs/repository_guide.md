@@ -15,4 +15,4 @@
 
 ## How to read the archive
 
-The [weekly reports](../reports/) record what was known at each milestone. [Research outputs](../output/research/) include evidence referenced by those reports. Keep those folders together so their relative links and checksums stay usable. Write new reviews into fresh directories. The [project README](../README.md) links the earlier research notes and milestones.
+The [project reviews](../reports/) collect meeting materials and review notes. [Research outputs](../output/research/) contain the saved runs. Keep each run folder intact so its relative links and checksums stay usable. Write new reviews into fresh directories. The [project README](../README.md) links the earlier research notes and milestones.

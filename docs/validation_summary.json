@@ -15,19 +15,6 @@
     "skipped": 0,
     "evidence": "docs/week03/validation.json"
   },
-  "report_word_counts_excluding_evidence_line": {
-    "reports/week01_report.txt": 437,
-    "reports/week02_report.txt": 425,
-    "reports/week03_report.txt": 475,
-    "reports/week04_report.txt": 474
-  },
-  "report_body_counts_excluding_titles_and_headings": {
-    "reports/week01_report.txt": 417,
-    "reports/week02_report.txt": 405,
-    "reports/week03_report.txt": 455,
-    "reports/week04_report.txt": 454
-  },
-  "report_minimum_required": 300,
   "contract_integration": {
     "case_ids_and_splits_match": true,
     "selected_pair_sites_are_mutable": true,
@@ -102,11 +89,6 @@
     "examples/week03/upstream_reuse_check.py": "02ecde8a3774815630b88b673ae54faf949a4ae475ee5ecbdf214ba63bbef2d3",
     "pyproject.toml": "4e858cc5d07c8fc501ee8b19003718354723beef00654633164ba730615e5066",
     "README.md": "26129b1cb1448ab4e924a5d654a5b34776d5bc808334224a6f9f9d0bcb9c0f7d",
-    "reports/README.md": "1cdab499b0b08aea977447e70270ad2658ec5c73072bb94cf8b250722dbeec84",
-    "reports/week01_report.txt": "df323d5e82302a3f9bdc95db0424c717f6ef8be110fb0a13440c6ac673d807b8",
-    "reports/week02_report.txt": "5dee5d15914bfba4f9ac9f6becbd60adb43480fa5bc6cc2b3ca8137fc48e3683",
-    "reports/week03_report.txt": "ca24a1f61ef1aa4d661272e934d369b8adefd656893775ac855c7e12a99a585d",
-    "reports/week04_report.txt": "12ef247455063deb4b708a58ff21b3dc83d15a76259a684557d031b9434bb79f",
     "requirements/pilots-win-py313.txt": "af83e3f0d8a72858dd2948de153c83b4afca20937aaae5376cd95e06374f7d96",
     "requirements/pilots.in": "754caa173813422a34665b7424a53cf7df4812e804fdc6ced287cbaf431494dd",
     "scripts/inspect_benchmark.py": "4868988a41bde0a65de082a50d4a91d839d8a17e243567b53b9cee65336e5f7d",
@@ -116,11 +98,5 @@
     "tests/test_week03_learning_checks.py": "82f58440e4f47e09933ba90c0b48fd09b582d181f91ff47c136b69eecbb030bc"
   },
   "local_document_links_checked": 96,
-  "missing_local_links": [],
-  "report_validation_date": "2026-10-15",
-  "report_checks": {
-    "minimum_body_words_met": true,
-    "five_required_sections_present_in_order": true,
-    "evidence_paths_exist": true
-  }
+  "missing_local_links": []
 }

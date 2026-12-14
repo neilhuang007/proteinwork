@@ -1,0 +1,124 @@
+{
+  "schema": "cm_p1_activity_v1",
+  "provenance": {
+    "assay": "CM P1 binary growth complementation",
+    "archive": "Chorismate_Mutase.zip",
+    "archive_sha256": "193c7dc912b394df12f0662fc6fde70d265567e7c9265b5106c3cec3d5746329",
+    "members_sha256": {
+      "Chorismate_Mutase/P1_sample_CM.faa": "7a5053aa00c3ef1eb6a7aa569776647ebf495232bb65cb5a18f51e6324ab759e",
+      "Chorismate_Mutase/P1_sample_exp.txt": "6454884f301f9c08b7040d71e0b12427663c32eecfeb9600f4f46eef9bfe5c01"
+    },
+    "label_mapping": {
+      "-1.0": 0,
+      "1.0": 1
+    },
+    "label_validation": "FASTA IDs and binary header labels checked against experiment row order"
+  },
+  "model": {
+    "type": "logistic_regression",
+    "features": "column-wise one-hot aligned residues and gaps only",
+    "penalty": "l2",
+    "seed": 2718,
+    "C": 0.1,
+    "l1_ratio": 0.0,
+    "solver": "lbfgs",
+    "random_state": 2718,
+    "tol": 1e-08,
+    "max_iter": 1000,
+    "sklearn_version": "1.9.1"
+  },
+  "score_meaning": "Logistic model estimate of label 1 (growth complementation) in the CM P1 assay. It is not an enzyme activity measurement, externally calibrated probability, or prediction for other assays or proteins.",
+  "split": {
+    "method": "Connected components of the >=0.8 identity graph in FASTA row order. Permute components using NumPy default_rng(seed) and choose the non-empty test prefix closest to 20% of rows (shorter prefix on ties), leaving at least one train component. No labels used to split.",
+    "seed": 2718,
+    "target_test_fraction": 0.2,
+    "group_identity_threshold": 0.8,
+    "identity_definition": "Identical non-gap residues divided by alignment columns with at least one non-gap residue.",
+    "cross_fold_max_identity": 0.7978723404255319,
+    "total": {
+      "size": 1003,
+      "groups": 372,
+      "class_counts": {
+        "0": 504,
+        "1": 499
+      }
+    },
+    "train": {
+      "size": 804,
+      "groups": 284,
+      "class_counts": {
+        "0": 399,
+        "1": 405
+      }
+    },
+    "test": {
+      "size": 199,
+      "groups": 88,
+      "class_counts": {
+        "0": 105,
+        "1": 94
+      }
+    }
+  },
+  "heldout_metrics": {
+    "auroc": 0.8246200607902735,
+    "average_precision": 0.7548942377981074,
+    "brier": 0.17649667185046064,
+    "balanced_accuracy": 0.7345491388044579
+  },
+  "train_prevalence_baseline": {
+    "auroc": 0.5,
+    "average_precision": 0.4723618090452261,
+    "brier": 0.2502201780790788,
+    "balanced_accuracy": 0.5
+  },
+  "train_prevalence": 0.503731343283582,
+  "class_threshold": 0.5,
+  "metric_scope": "Both sets of metrics use all held-out rows, including extrapolation flags. The baseline scores every held-out row at the train positive class fraction. Balanced accuracy thresholds both at 0.5 (inclusive).",
+  "domain_rule": "Extrapolation if nearest training identity is <0.4 or the exact 96-column gap mask does not occur in training. Extrapolative scores are unvalidated. Invalid alignments are not scored. Passing the check does not verify biological family or alignment provenance.",
+  "test_domain_counts": {
+    "in_domain": 164,
+    "extrapolation": 35
+  },
+  "example_input": {
+    "id": "sequence_5",
+    "aligned_sequence": "EEYNNKLETLRAQIDVVDHQLIELLGKRMKIADDIGSLKKENNVAVLQSKRWNEILGKMILEGEEKG-LSEEFVLKMFKAIHQESINHQEKIINA-"
+  },
+  "prediction_fields": {
+    "score": "Logistic model estimate of label 1 (growth complementation) in the CM P1 assay. It is not an enzyme activity measurement, externally calibrated probability, or prediction for other assays or proteins.",
+    "domain": "in_domain, extrapolation, or invalid_alignment",
+    "nearest_training_identity": "Maximum aligned identity to the train fold; null for invalid input",
+    "domain_reasons": "Domain flag reason codes; empty if none"
+  },
+  "limitations": [
+    "One fixed grouped holdout of the P1 sample; no external validation, calibration, or performance claim for other assays.",
+    "The fixed position-wise additive model does not capture residue interactions or measure catalytic rates.",
+    "Input must already be in the P1 alignment coordinate system; the model does not align or identify proteins."
+  ],
+  "task": "cm-function",
+  "source": {
+    "endpoint": "P1 chorismate-mutase growth complementation",
+    "units": "logistic score (0\u20131)",
+    "input": "aligned_sequence",
+    "local": "data/benchmark/raw/Chorismate_Mutase.zip",
+    "bytes": 13145579,
+    "sha256": "193c7dc912b394df12f0662fc6fde70d265567e7c9265b5106c3cec3d5746329",
+    "url": "https://raw.githubusercontent.com/FrancescoCalvanese/DCA_Reintegration/433fda34132986d64db564bda867abb9ec9d46f2/DATA/Chorismate_Mutase.zip",
+    "credit": "Russ et al. (doi:10.1126/science.aba3304); P1 labeled designs distributed by Calvanese et al. (doi:10.1093/nar/gkaf832, doi:10.5281/zenodo.15115193)."
+  },
+  "primary_comparison": {
+    "metric": "auroc",
+    "heldout": 0.8246200607902735,
+    "constant_baseline": 0.5,
+    "beats_constant_baseline": true
+  },
+  "screening_policy": {
+    "ranking": "in_domain_only"
+  },
+  "packages": {
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.9.1"
+  },
+  "deployment_fit": "Train fold only. Published predictions and metrics use untouched groups; no all-data refit."
+}

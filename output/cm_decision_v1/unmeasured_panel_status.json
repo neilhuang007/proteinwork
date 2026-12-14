@@ -1,0 +1,18 @@
+{
+  "status": "pending_measurements",
+  "assay_id": "CM-P1-proposed-pilot-v1",
+  "positive_rule": "Use the published Russ CM growth-complementation binary endpoint; accept only calls from a matched, pre-agreed assay. Otherwise leave unmeasured.",
+  "study_id": "cm_p1_hit_budget_v1",
+  "cohort": "published_unmeasured",
+  "coordinator_key_sha256": "273e7ed84941cb947cc480740eea0d6da91a374e614858cb091dbff32d12ada7",
+  "measured": 0,
+  "required": 72,
+  "missing": 72,
+  "overlap": {
+    "union": 72,
+    "model_nearest": 0,
+    "model_random": 0,
+    "nearest_random": 0,
+    "all_three": 0
+  }
+}

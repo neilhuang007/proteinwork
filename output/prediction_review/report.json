@@ -1,0 +1,217 @@
+{
+  "studies": [
+    {
+      "schema_version": 1,
+      "proteinwork_version": "0.4.0",
+      "numpy_version": "2.5.3",
+      "title": "Carbonic anhydrase II inhibition (pKi)",
+      "file_sha256": "d2ab7490f238c59949da0d1f7701a0aa968602e140498e45f51f235df2736b4f",
+      "task": "regression",
+      "metric": "RMSE",
+      "columns": {
+        "observed": "value",
+        "predicted": "prediction",
+        "cluster": "split_component",
+        "cohort": "publication_novel",
+        "identifier": "id",
+        "split": "split",
+        "baseline": null
+      },
+      "training_records": 4456,
+      "training_mean": 7.146614166768912,
+      "bootstrap_draws": 4000,
+      "seed": 42,
+      "overall": {
+        "records": 1074,
+        "clusters": 328,
+        "largest_cluster": 102,
+        "model_loss": 1.0380058317316896,
+        "baseline_loss": 1.137264639211884,
+        "gain": 0.09925880748019433,
+        "interval_95": [
+          -0.057864192080899615,
+          0.2558520505468153
+        ],
+        "equal_cluster_gain": 0.17385626603602822,
+        "direction": "uncertain"
+      },
+      "cohorts": [
+        {
+          "name": "Publication overlap",
+          "records": 974,
+          "clusters": 321,
+          "largest_cluster": 81,
+          "model_loss": 0.9853544001675165,
+          "baseline_loss": 1.1423145081878538,
+          "gain": 0.15696010802033733,
+          "interval_95": [
+            0.04568339372089866,
+            0.2765252833550144
+          ],
+          "equal_cluster_gain": 0.19427011352992107,
+          "direction": "model",
+          "source_label": "False"
+        },
+        {
+          "name": "Unseen publications",
+          "records": 100,
+          "clusters": 12,
+          "largest_cluster": 22,
+          "model_loss": 1.4543334222871391,
+          "baseline_loss": 1.0868523861216584,
+          "gain": -0.3674810361654808,
+          "interval_95": [
+            -1.0233778824348716,
+            0.5935054357479898
+          ],
+          "equal_cluster_gain": -0.2377131565093833,
+          "direction": "uncertain",
+          "source_label": "True"
+        }
+      ],
+      "cohort_title": "publication history",
+      "cluster_title": "scaffold component"
+    },
+    {
+      "schema_version": 1,
+      "proteinwork_version": "0.4.0",
+      "numpy_version": "2.5.3",
+      "title": "Chorismate mutase complementation",
+      "file_sha256": "993493ace8698be71d7d6e7be6a0b62a32e065dee104e2d6bc932547fab4b73c",
+      "task": "binary",
+      "metric": "Brier score",
+      "columns": {
+        "observed": "label",
+        "predicted": "test_prediction",
+        "cluster": "group",
+        "cohort": "test_domain",
+        "identifier": "id",
+        "split": "split",
+        "baseline": null
+      },
+      "training_records": 804,
+      "training_mean": 0.503731343283582,
+      "bootstrap_draws": 4000,
+      "seed": 42,
+      "overall": {
+        "records": 199,
+        "clusters": 88,
+        "largest_cluster": 21,
+        "model_loss": 0.17649667185046067,
+        "baseline_loss": 0.25022017807907854,
+        "gain": 0.07372350622861787,
+        "interval_95": [
+          0.00769828453725087,
+          0.13205528096286195
+        ],
+        "equal_cluster_gain": 0.06645201990413876,
+        "direction": "model"
+      },
+      "cohorts": [
+        {
+          "name": "Extrapolation",
+          "records": 35,
+          "clusters": 13,
+          "largest_cluster": 13,
+          "model_loss": 0.27314970156353574,
+          "baseline_loss": 0.2488412150335742,
+          "gain": -0.024308486529961537,
+          "interval_95": [
+            -0.1383617180720642,
+            0.12275000516187488
+          ],
+          "equal_cluster_gain": 0.020940086019569426,
+          "direction": "uncertain",
+          "source_label": "extrapolation"
+        },
+        {
+          "name": "Within domain",
+          "records": 164,
+          "clusters": 79,
+          "largest_cluster": 21,
+          "model_loss": 0.1558695008751093,
+          "baseline_loss": 0.2505144689729362,
+          "gain": 0.09464496809782691,
+          "interval_95": [
+            0.036042732990562876,
+            0.1459421563009905
+          ],
+          "equal_cluster_gain": 0.07570764744064465,
+          "direction": "model",
+          "source_label": "in_domain"
+        }
+      ],
+      "cohort_title": "model domain",
+      "cluster_title": "sequence similarity group"
+    },
+    {
+      "schema_version": 1,
+      "proteinwork_version": "0.4.0",
+      "numpy_version": "2.5.3",
+      "title": "Aqueous solubility (log mol/L)",
+      "file_sha256": "9ab53b3f2ba9d3bde26e5beb07d83df9613cf309b654121fc33819ff66fd5890",
+      "task": "regression",
+      "metric": "RMSE",
+      "columns": {
+        "observed": "value",
+        "predicted": "prediction",
+        "cluster": "group",
+        "cohort": "domain",
+        "identifier": "id",
+        "split": "split",
+        "baseline": null
+      },
+      "training_records": 788,
+      "training_mean": -3.1218832487309647,
+      "bootstrap_draws": 4000,
+      "seed": 42,
+      "overall": {
+        "records": 329,
+        "clusters": 54,
+        "largest_cluster": 253,
+        "model_loss": 1.0006133774256178,
+        "baseline_loss": 1.53255213662642,
+        "gain": 0.5319387592008022,
+        "interval_95": [
+          0.29174712907099243,
+          0.7769424629042326
+        ],
+        "equal_cluster_gain": 0.508415066805953,
+        "direction": "model"
+      },
+      "cohorts": [
+        {
+          "name": "Within domain",
+          "records": 328,
+          "clusters": 53,
+          "largest_cluster": 253,
+          "model_loss": 0.9851619650540782,
+          "baseline_loss": 1.5275650860166377,
+          "gain": 0.5424031209625595,
+          "interval_95": [
+            0.3189501931640774,
+            0.8216030313854982
+          ],
+          "equal_cluster_gain": 0.5591078461267727,
+          "direction": "model",
+          "source_label": "in_domain"
+        },
+        {
+          "name": "Outside domain",
+          "records": 1,
+          "clusters": 1,
+          "largest_cluster": 1,
+          "model_loss": 3.326448884723593,
+          "baseline_loss": 2.7118832487309645,
+          "gain": -0.6145656359926286,
+          "interval_95": null,
+          "equal_cluster_gain": -0.6145656359926286,
+          "direction": "one_cluster",
+          "source_label": "out_of_domain"
+        }
+      ],
+      "cohort_title": "model domain",
+      "cluster_title": "scaffold group"
+    }
+  ]
+}

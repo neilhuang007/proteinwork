@@ -1,15 +1,20 @@
-# Weekly reports
+# Project reviews
 
-Reports follow the revised plan's weekly milestones. Each includes at least 300 words of reflection and is ready to paste into Canvas. The reports connect completed tasks to lessons learned, challenges, plan adjustments and next steps. Week 5 brings these elements into one continuous account, with code and measured results inside the narrative.
+## December 20 meeting materials
 
-| Report | Status |
-| --- | --- |
-| [Week 1](week01_report.txt) | Scope, family comparison and reading exercise complete |
-| [Week 2](week02_report.txt) | Official-toolkit pilots and reproducibility logs complete |
-| [Week 3](week03_report.txt) | Mathematical exercises, upstream tests and related-work audit complete |
-| [Week 4](week04_report.txt) | Technical plan and benchmark package prepared for joint review |
-| [Week 5](week05_report.md) ([plain text](week05_report.txt)) | Shared residue analysis, mapped substitutions and a verified direct sampling run |
+The [single page handout](../output/pdf/proteinwork_review_2026_12_20.pdf) shows the overlap in the archived comparison and separates pending measurements. The [code review](code_review_2026_12_20.md) records fixes, tests and verification limits. The [offline prediction review](../output/review_2026_12_20/report.html) and [numerical results](../output/review_2026_12_20/report.json) compare the saved prediction errors. Each analysis answers a different question.
 
-See the [project guide](../README.md) for code, evidence and reproduction commands. The [Week 4 review packet](../docs/week04/review_packet.md) outlines the benchmark decisions for discussion.
+The following commands use the local archive and the saved predictions. Choose a new output folder for each repeat.
 
-The [Week 5 implementation record](../docs/week05/README.md) links the report to its code, saved results and reproduction commands.
+```shell
+python scripts/check_report_counts.py
+python -m proteinwork review configs/prediction_review.json --output tmp/repeated_review
+```
+
+The [handout builder](../scripts/build_meeting_review.py) uses ReportLab and the Windows Georgia and Segoe UI fonts. The handout and count check also use the archived eight row review in `tmp/discovery-predictions/cm-library.csv`.
+
+## Earlier records
+
+The [October 18 biology submission review](biology_submission_review_2026-10-18.md) records the dataset checks and open questions. The [Week 4 review packet](../docs/week04/review_packet.md) outlines the benchmark decisions for discussion.
+
+See the [project guide](../README.md) and [Week 5 implementation record](../docs/week05/README.md) for code, saved results and reproduction commands.

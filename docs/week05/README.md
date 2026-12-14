@@ -1,6 +1,6 @@
 # Week 5 shared biology and computing exercise
 
-The [report](../../reports/week05_report.md) follows the plan's first implementation stage. The shared exercise joins two tasks: residue counting for the biology lead's computing practice, and mapped substitution analysis for Neil's biology practice. It reuses the existing direct sampler and adds [shared_analysis.py](../../examples/week05/shared_analysis.py).
+The shared exercise joins two tasks: residue counting for the biology lead's computing practice, and mapped substitution analysis for Neil's biology practice. It reuses the existing direct sampler and adds [shared_analysis.py](../../examples/week05/shared_analysis.py).
 
 The implementation reads all 1,130 records in the pinned natural alignment. It counts residues at each column, excludes gaps from residue frequency denominators and preserves duplicate observations in the sampling analysis. Candidate annotations use the existing Q5SLA5 coordinate map and distinguish the fixed computational background from the two variable positions.
 

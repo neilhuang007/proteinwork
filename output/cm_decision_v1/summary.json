@@ -1,0 +1,100 @@
+{
+  "study_id": "cm_p1_hit_budget_v1",
+  "protocol_sha256": "13f693a9d5013263e2c36ee951ca5f466c37a2a9a6fb15280ea67d1d5f671276",
+  "budget_per_policy": 24,
+  "cohorts": {
+    "p1_holdout": {
+      "status": "retrospective_complete",
+      "pool_counts": {
+        "input": 199,
+        "known": 0,
+        "duplicate": 0,
+        "invalid": 0,
+        "unsupported_domain": 35,
+        "near_train": 0,
+        "eligible": 164,
+        "representatives": 82
+      },
+      "policies": {
+        "model": {
+          "hits": 16,
+          "selected": 24,
+          "hit_rate": 0.6666666666666666
+        },
+        "nearest": {
+          "hits": 14,
+          "selected": 24,
+          "hit_rate": 0.5833333333333334
+        },
+        "random": {
+          "hits": 12,
+          "selected": 24,
+          "hit_rate": 0.5
+        }
+      },
+      "eligible_representatives": 82,
+      "functional_representatives": 31,
+      "model_minus_nearest_hits": 2,
+      "model_nearest_overlap": 17,
+      "unique_specimens_in_three_arms": 44,
+      "uniform_random": {
+        "expected_hits": 9.073170731707316,
+        "upper_95pct_hits": 12,
+        "central_95pct_hit_range": [
+          5,
+          13
+        ],
+        "probability_at_least_model_hits": 0.0006937978209391057
+      },
+      "meets_practical_hurdle": false
+    },
+    "natural_transfer": {
+      "status": "retrospective_complete",
+      "pool_counts": {
+        "input": 1130,
+        "known": 0,
+        "duplicate": 0,
+        "invalid": 0,
+        "unsupported_domain": 239,
+        "near_train": 215,
+        "eligible": 676,
+        "representatives": 524
+      },
+      "policies": {
+        "model": {
+          "hits": 16,
+          "selected": 24,
+          "hit_rate": 0.6666666666666666
+        },
+        "nearest": {
+          "hits": 9,
+          "selected": 24,
+          "hit_rate": 0.375
+        },
+        "random": {
+          "hits": 10,
+          "selected": 24,
+          "hit_rate": 0.4166666666666667
+        }
+      },
+      "eligible_representatives": 524,
+      "functional_representatives": 199,
+      "model_minus_nearest_hits": 7,
+      "model_nearest_overlap": 8,
+      "unique_specimens_in_three_arms": 61,
+      "uniform_random": {
+        "expected_hits": 9.114503816793894,
+        "upper_95pct_hits": 13,
+        "central_95pct_hit_range": [
+          5,
+          14
+        ],
+        "probability_at_least_model_hits": 0.0034125881577800683
+      },
+      "meets_practical_hurdle": true
+    }
+  },
+  "decision": "do_not_recommend_model_first",
+  "interpretation": "The primary P1 result controls the decision. Natural homologs test transfer within the same published assay, not independent laboratory replication. Random hit ranges describe uniform selections from each finite representative pool, not uncertainty in future assays or a statistical test versus nearest neighbors.",
+  "biological_status": "Retrospective labels only; prospective measurements have not been collected."
+}

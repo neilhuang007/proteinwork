@@ -1,0 +1,173 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Proteinwork | Prediction review</title><style>
+:root{--ink:#142f32;--muted:#516465;--rule:#cad2cc;--paper:#f9f8f1;--green:#00755f;--rust:#a63d21}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 "Segoe UI",sans-serif}
+main{max-width:1120px;margin:auto;padding:0 36px 48px}
+a{color:inherit;text-underline-offset:4px}
+header,nav,.row,.heading,.axis,footer{display:flex;align-items:center;justify-content:space-between;gap:20px}
+header{border-bottom:2px solid;padding:26px 0 16px}
+header strong{font:bold 20px Georgia,serif;letter-spacing:-.5px}
+header strong:before{display:inline-block;content:"";width:22px;height:16px;margin-right:9px;
+ background:repeating-linear-gradient(110deg,var(--green) 0 3px,transparent 3px 6px)}
+small,nav,dt,th,.badge,.axis,summary,footer{font:600 12px/1.5 "Consolas",monospace;letter-spacing:.035em}
+small,dt,th,.badge{text-transform:uppercase}
+small,dt,th,.axis,footer{color:var(--muted)}
+h1,h2{font:normal 60px/1.03 Georgia,serif;letter-spacing:-.045em;margin:.75em 0 .25em}
+h2{font-size:clamp(29px,3.4vw,42px);margin:8px 0 0}
+p{max-width:76ch;margin:.65em 0;color:var(--muted)}
+.intro{font-size:18px;max-width:67ch}
+nav{flex-wrap:wrap;justify-content:flex-start;margin:28px 0 36px}
+nav a{color:var(--green)}
+article{border-top:2px solid;padding:28px 0 40px;break-inside:avoid}
+.heading{align-items:flex-start}
+.badge{color:var(--green);border:1px solid currentColor;padding:5px 10px;white-space:nowrap}
+dl{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:28px 0 24px}
+dl div{border-top:1px solid var(--rule);padding-top:10px}
+dd{font:normal 32px Georgia,serif;letter-spacing:-.03em;margin:2px 0}
+.lead{color:var(--ink);font-size:18px;max-width:none;border-left:3px solid var(--green);padding-left:14px}
+.plot{margin:25px 0 6px}
+.row{padding:13px 0;border-top:1px solid var(--rule);font-variant-numeric:tabular-nums}
+.label,.axis>span:first-child{width:24%;overflow-wrap:anywhere}
+.label strong{display:block}
+.label>span{font-size:13px;color:var(--muted)}
+.cohort-name,h2,nav a{white-space:pre-wrap;overflow-wrap:anywhere}
+.track,.scale{flex:1;position:relative}
+.scale{display:flex;justify-content:space-between;font-size:11px}
+.track{height:28px;background:linear-gradient(90deg,#f4e8db 50%,#e0eee7 50%)}
+.track:before{position:absolute;content:"";background:#71817e;top:-4px;bottom:-4px;width:1px;left:50%}
+.line{height:3px;position:absolute;top:13px;background:currentColor}
+.dot{height:13px;width:13px;position:absolute;top:8px;transform:translateX(-50%);background:currentColor;border-radius:50%}
+.pos{color:var(--green)}.neg{color:var(--rust)}.zero{color:var(--ink)}
+.estimate,.axis>span:last-child{width:24%;text-align:right}
+.estimate{font:15px "Consolas",monospace}
+.estimate b{font-size:18px}
+.note{font-size:14px;max-width:none}
+details{margin-top:18px}
+summary{cursor:pointer;color:var(--green);padding:10px 0}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}
+td,th{padding:9px 10px;text-align:right;border-bottom:1px solid var(--rule)}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+code{overflow-wrap:anywhere;font:13px "Consolas",monospace}
+footer{border-top:2px solid var(--ink);padding:20px 0}
+#methods{border-top:1px solid var(--rule);padding:20px 0 26px}
+#methods p{max-width:90ch}
+@media(max-width:720px){
+ main{padding:0 18px 28px}h1{font-size:43px}h2{font-size:30px}
+ .heading,nav{align-items:flex-start;flex-direction:column;gap:12px}
+ dl{grid-template-columns:1fr 1fr}dd{font-size:26px}
+ .row{display:grid;grid-template-columns:1fr auto;gap:10px}
+ .label,.estimate{width:auto}.track{grid-column:1/3;grid-row:2}
+ .axis>span:first-child,.axis>span:last-child{display:none}
+ header small{font-size:10px;text-align:right}.estimate{font-size:12px}
+}
+@media print{body{background:white;font-size:11pt;print-color-adjust:exact}main{padding:0}
+ nav,footer a{display:none}article{break-inside:avoid}.estimate{font-size:11px}h1{font-size:34px}}
+</style></head>
+    <body><main><header id="top"><strong>Proteinwork</strong><small>Prediction review · 03</small></header>
+    <h1>Does the model<br>beat the baseline?</h1>
+    <p class="intro">Each point shows how much error the model saved on test records.
+    Positive values favor the model. The line shows the 95% interval from resampling whole clusters.</p>
+    <nav><a href="#study1">01 · Carbonic anhydrase II inhibition (pKi)</a><a href="#study2">02 · Chorismate mutase complementation</a><a href="#study3">03 · Aqueous solubility (log mol/L)</a><a href="#methods">Reading the results</a></nav><article id="study1">
+    <div class="heading"><div><small>Study 01 · Grouped by publication history</small><h2>Carbonic anhydrase II inhibition (pKi)</h2></div>
+    <span class="badge">RMSE</span></div>
+    <dl><div><dt>Test records</dt><dd>1,074</dd></div>
+    <div><dt>Clusters</dt><dd>328</dd></div>
+    <div><dt>Model error</dt><dd>1.038</dd></div>
+    <div><dt>Baseline error</dt><dd>1.137</dd></div></dl>
+    <p class="lead">The interval includes zero. The data leave the overall advantage uncertain.</p>
+    <p class="note">Baseline · Training mean of 7.147 &nbsp; / &nbsp; Resampling unit · scaffold component</p>
+    <div class="plot"><div class="axis"><span>Test cohort</span>
+    <span class="scale"><span>Baseline better</span><span>Model better</span></span><span>Gain · 95% interval</span></div>
+    <div class="row">
+    <div class="label"><strong>All test records</strong><span>1,074 records · 328 clusters</span></div>
+    <div aria-hidden="true" class="track pos"><i class="line" style="left:47.343%;width:14.408%"></i><i class="dot" style="left:54.559%"></i></div>
+    <div class="estimate"><b class="pos">+0.099</b><br>[-0.058, +0.256]</div></div><div class="row">
+    <div class="label"><strong><span class="cohort-name">Cohort · Publication overlap</span></strong><span>974 records · 321 clusters</span></div>
+    <div aria-hidden="true" class="track pos"><i class="line" style="left:52.098%;width:10.602%"></i><i class="dot" style="left:57.209%"></i></div>
+    <div class="estimate"><b class="pos">+0.157</b><br>[+0.046, +0.277]</div></div><div class="row">
+    <div class="label"><strong><span class="cohort-name">Cohort · Unseen publications</span></strong><span>100 records · 12 clusters</span></div>
+    <div aria-hidden="true" class="track neg"><i class="line" style="left:3.000%;width:74.258%"></i><i class="dot" style="left:33.123%"></i></div>
+    <div class="estimate"><b class="neg">-0.367</b><br>[-1.023, +0.594]</div></div></div>
+    <p class="note">The observed gain changes sign for <b><span class="cohort-name">Cohort · Unseen publications</span></b> compared with the overall result.</p>
+    <details open><summary>Weighting and error breakdown</summary>
+    <div class="scroll"><table><thead><tr><th>Cohort</th><th>Model</th><th>Baseline</th>
+    <th>Record gain</th><th>Cluster gain</th><th>Largest share</th></tr></thead><tbody><tr><td>All test records</td><td>1.038</td><td>1.137</td><td>+0.099</td><td>+0.174</td><td>9.5%</td></tr><tr><td><span class="cohort-name">Cohort · Publication overlap</span></td><td>0.985</td><td>1.142</td><td>+0.157</td><td>+0.194</td><td>8.3%</td></tr><tr><td><span class="cohort-name">Cohort · Unseen publications</span></td><td>1.454</td><td>1.087</td><td>-0.367</td><td>-0.238</td><td>22.0%</td></tr></tbody></table></div>
+    </details>
+    <details><summary>Study provenance</summary>
+    <p>4,456 training records · 4,000 draws · Seed 42</p>
+    <p>Proteinwork 0.5.0 · NumPy 2.5.3</p>
+    <p>Observed column <code>value</code> · Predicted column <code>prediction</code> · Cluster column <code>split_component</code> · Cohort column <code>publication_novel</code> · Identifier column <code>id</code> · Split column <code>split</code></p>
+    <p>Input SHA256 <code>d2ab7490f238c59949da0d1f7701a0aa968602e140498e45f51f235df2736b4f</code></p></details></article><article id="study2">
+    <div class="heading"><div><small>Study 02 · Grouped by model domain</small><h2>Chorismate mutase complementation</h2></div>
+    <span class="badge">Brier score</span></div>
+    <dl><div><dt>Test records</dt><dd>199</dd></div>
+    <div><dt>Clusters</dt><dd>88</dd></div>
+    <div><dt>Model error</dt><dd>0.176</dd></div>
+    <div><dt>Baseline error</dt><dd>0.250</dd></div></dl>
+    <p class="lead">The full 95% interval favors the model on these test records.</p>
+    <p class="note">Baseline · Training mean of 0.5037 &nbsp; / &nbsp; Resampling unit · sequence similarity group</p>
+    <div class="plot"><div class="axis"><span>Test cohort</span>
+    <span class="scale"><span>Baseline better</span><span>Model better</span></span><span>Gain · 95% interval</span></div>
+    <div class="row">
+    <div class="label"><strong>All test records</strong><span>199 records · 88 clusters</span></div>
+    <div aria-hidden="true" class="track pos"><i class="line" style="left:52.479%;width:40.049%"></i><i class="dot" style="left:73.742%"></i></div>
+    <div class="estimate"><b class="pos">+0.074</b><br>[+0.008, +0.132]</div></div><div class="row">
+    <div class="label"><strong><span class="cohort-name">Cohort · Extrapolation</span></strong><span>35 records · 13 clusters</span></div>
+    <div aria-hidden="true" class="track neg"><i class="line" style="left:5.441%;width:84.090%"></i><i class="dot" style="left:42.172%"></i></div>
+    <div class="estimate"><b class="neg">-0.024</b><br>[-0.138, +0.123]</div></div><div class="row">
+    <div class="label"><strong><span class="cohort-name">Cohort · Within domain</span></strong><span>164 records · 79 clusters</span></div>
+    <div aria-hidden="true" class="track pos"><i class="line" style="left:61.607%;width:35.393%"></i><i class="dot" style="left:80.480%"></i></div>
+    <div class="estimate"><b class="pos">+0.095</b><br>[+0.036, +0.146]</div></div></div>
+    <p class="note">The observed gain changes sign for <b><span class="cohort-name">Cohort · Extrapolation</span></b> compared with the overall result. Giving each cluster equal weight changes the sign of the gain for <b><span class="cohort-name">Cohort · Extrapolation</span></b>.</p>
+    <details open><summary>Weighting and error breakdown</summary>
+    <div class="scroll"><table><thead><tr><th>Cohort</th><th>Model</th><th>Baseline</th>
+    <th>Record gain</th><th>Cluster gain</th><th>Largest share</th></tr></thead><tbody><tr><td>All test records</td><td>0.176</td><td>0.250</td><td>+0.074</td><td>+0.066</td><td>10.6%</td></tr><tr><td><span class="cohort-name">Cohort · Extrapolation</span></td><td>0.273</td><td>0.249</td><td>-0.024</td><td>+0.021</td><td>37.1%</td></tr><tr><td><span class="cohort-name">Cohort · Within domain</span></td><td>0.156</td><td>0.251</td><td>+0.095</td><td>+0.076</td><td>12.8%</td></tr></tbody></table></div>
+    </details>
+    <details><summary>Study provenance</summary>
+    <p>804 training records · 4,000 draws · Seed 42</p>
+    <p>Proteinwork 0.5.0 · NumPy 2.5.3</p>
+    <p>Observed column <code>label</code> · Predicted column <code>test_prediction</code> · Cluster column <code>group</code> · Cohort column <code>test_domain</code> · Identifier column <code>id</code> · Split column <code>split</code></p>
+    <p>Input SHA256 <code>993493ace8698be71d7d6e7be6a0b62a32e065dee104e2d6bc932547fab4b73c</code></p></details></article><article id="study3">
+    <div class="heading"><div><small>Study 03 · Grouped by model domain</small><h2>Aqueous solubility (log mol/L)</h2></div>
+    <span class="badge">RMSE</span></div>
+    <dl><div><dt>Test records</dt><dd>329</dd></div>
+    <div><dt>Clusters</dt><dd>54</dd></div>
+    <div><dt>Model error</dt><dd>1.001</dd></div>
+    <div><dt>Baseline error</dt><dd>1.533</dd></div></dl>
+    <p class="lead">The full 95% interval favors the model on these test records.</p>
+    <p class="note">Baseline · Training mean of -3.122 &nbsp; / &nbsp; Resampling unit · scaffold group</p>
+    <div class="plot"><div class="axis"><span>Test cohort</span>
+    <span class="scale"><span>Baseline better</span><span>Model better</span></span><span>Gain · 95% interval</span></div>
+    <div class="row">
+    <div class="label"><strong>All test records</strong><span>329 records · 54 clusters</span></div>
+    <div aria-hidden="true" class="track pos"><i class="line" style="left:66.689%;width:27.756%"></i><i class="dot" style="left:80.430%"></i></div>
+    <div class="estimate"><b class="pos">+0.532</b><br>[+0.292, +0.777]</div></div><div class="row">
+    <div class="label"><strong><span class="cohort-name">Cohort · Within domain</span></strong><span>328 records · 53 clusters</span></div>
+    <div aria-hidden="true" class="track pos"><i class="line" style="left:68.246%;width:28.754%"></i><i class="dot" style="left:81.028%"></i></div>
+    <div class="estimate"><b class="pos">+0.542</b><br>[+0.319, +0.822]</div></div><div class="row">
+    <div class="label"><strong><span class="cohort-name">Cohort · Outside domain</span></strong><span>1 records · 1 clusters</span></div>
+    <div aria-hidden="true" class="track neg"><i class="dot" style="left:14.844%"></i></div>
+    <div class="estimate"><b class="neg">-0.615</b><br>One cluster</div></div></div>
+    <p class="note">One cluster accounts for 76.9% of the records in <b>All test records</b>. One cluster accounts for 77.1% of the records in <b><span class="cohort-name">Cohort · Within domain</span></b>. The observed gain changes sign for <b><span class="cohort-name">Cohort · Outside domain</span></b> compared with the overall result. Only one cluster contributes to <b><span class="cohort-name">Cohort · Outside domain</span></b>. No interval can be estimated.</p>
+    <details open><summary>Weighting and error breakdown</summary>
+    <div class="scroll"><table><thead><tr><th>Cohort</th><th>Model</th><th>Baseline</th>
+    <th>Record gain</th><th>Cluster gain</th><th>Largest share</th></tr></thead><tbody><tr><td>All test records</td><td>1.001</td><td>1.533</td><td>+0.532</td><td>+0.508</td><td>76.9%</td></tr><tr><td><span class="cohort-name">Cohort · Within domain</span></td><td>0.985</td><td>1.528</td><td>+0.542</td><td>+0.559</td><td>77.1%</td></tr><tr><td><span class="cohort-name">Cohort · Outside domain</span></td><td>3.326</td><td>2.712</td><td>-0.615</td><td>-0.615</td><td>100.0%</td></tr></tbody></table></div>
+    </details>
+    <details><summary>Study provenance</summary>
+    <p>788 training records · 4,000 draws · Seed 42</p>
+    <p>Proteinwork 0.5.0 · NumPy 2.5.3</p>
+    <p>Observed column <code>value</code> · Predicted column <code>prediction</code> · Cluster column <code>group</code> · Cohort column <code>domain</code> · Identifier column <code>id</code> · Split column <code>split</code></p>
+    <p>Input SHA256 <code>9ab53b3f2ba9d3bde26e5beb07d83df9613cf309b654121fc33819ff66fd5890</code></p></details></article>
+    <section id="methods"><small>Reading the results</small>
+    <p>Gain equals baseline error minus model error. Each study uses its own scale.
+    RMSE measures error in the original outcome units. The Brier score measures mean squared error of binary probabilities.</p>
+    <p>Record gain counts each observation equally. Cluster gain averages squared errors within each cluster,
+    then gives every cluster equal weight before computing the metric. Largest share is the fraction of records in the biggest cluster.</p>
+    <p>The paired bootstrap draws test clusters with replacement and keeps the baseline and predictions fixed.
+    Intervals use the 2.5 and 97.5 percentiles of record gain. They assume independent clusters.
+    Small or uneven clusters can make estimates unstable. Cohorts may share clusters. Their intervals are descriptive
+    and do not test differences between cohorts.</p></section>
+    <footer><span>Proteinwork · Retrospective evaluation</span><a href="#top">Back to top</a></footer></main></body></html>

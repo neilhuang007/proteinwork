@@ -1,0 +1,10 @@
+{
+  "assay_id": "Russ-CM-published-binary",
+  "positive_rule": "Use the published complementation label (functional_true = 1, functional_false = 0); do not reinterpret the endpoint.",
+  "outcomes": {
+    "1": "Meets the frozen positive rule",
+    "0": "Measured; does not meet the rule",
+    "blank": "Missing, uninterpretable or not measured under the agreed conditions"
+  },
+  "return": "Keep blind_id and assay_id unchanged. Supply one call per coded specimen. Do not open the coordinator key."
+}

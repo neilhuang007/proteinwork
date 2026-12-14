@@ -1,0 +1,73 @@
+{
+  "status": "complete",
+  "assay_id": "Russ-CM-published-binary",
+  "positive_rule": "Use the published complementation label (functional_true = 1, functional_false = 0); do not reinterpret the endpoint.",
+  "study_id": "cm_p1_hit_budget_v1",
+  "cohort": "natural_transfer",
+  "coordinator_key_sha256": "8054b4aa8ba44a53cb944045149a46dcddb4142d5d9b96a5cb981928fb0f4ce1",
+  "measured": 61,
+  "required": 61,
+  "missing": 0,
+  "overlap": {
+    "union": 61,
+    "model_nearest": 8,
+    "model_random": 0,
+    "nearest_random": 3,
+    "all_three": 0
+  },
+  "policies": {
+    "model": {
+      "hits": 16,
+      "selected": 24,
+      "hit_rate": 0.6666666666666666
+    },
+    "nearest": {
+      "hits": 9,
+      "selected": 24,
+      "hit_rate": 0.375
+    },
+    "random": {
+      "hits": 10,
+      "selected": 24,
+      "hit_rate": 0.4166666666666667
+    }
+  },
+  "comparisons": {
+    "model_minus_nearest": {
+      "hits_difference": 7,
+      "hit_rate_difference": 0.2916666666666667,
+      "paired_counts": {
+        "shared": {
+          "selected": 8,
+          "hits": 4
+        },
+        "model_only": {
+          "selected": 16,
+          "hits": 12
+        },
+        "comparator_only": {
+          "selected": 16,
+          "hits": 5
+        }
+      }
+    },
+    "model_minus_random": {
+      "hits_difference": 6,
+      "hit_rate_difference": 0.25,
+      "paired_counts": {
+        "shared": {
+          "selected": 0,
+          "hits": 0
+        },
+        "model_only": {
+          "selected": 24,
+          "hits": 16
+        },
+        "comparator_only": {
+          "selected": 24,
+          "hits": 10
+        }
+      }
+    }
+  }
+}
